@@ -19,6 +19,4 @@ const registerScanMarketsJob = () => {
   return { name: 'scanMarkets.job', run };
 };
 
-module.exports = {
-  registerScanMarketsJob,
-};
+module.exports = { registerScanMarketsJob };

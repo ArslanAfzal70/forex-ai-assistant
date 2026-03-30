@@ -4,13 +4,11 @@ const repository = require('../../db/queries/repository');
 const { nowUtc } = require('../../utils/time');
 const logger = require('../../utils/logger');
 
-const promptVersion = 'trend_pullback_v1_v1';
-
 const buildAiInput = (setup) => ({
   strategy: 'trend_pullback_v1',
   symbol: setup.symbol,
   timeframe: setup.timeframe,
-  trend_direction: setup.marketDirection,
+  trend_direction: setup.trendDirection,
   entry_price: setup.entryPrice,
   stop_loss: setup.stopLoss,
   take_profit: setup.takeProfit,
@@ -43,24 +41,18 @@ class AiService {
       : null;
   }
 
-  async canReview(setup) {
+  async canReview(setupRow) {
     if (!env.openAiEnabled) {
-      return { allowed: false, reason: 'ai_disabled' };
+      return { allowed: false, reason: 'ai_disabled', executionAllowedWithoutAi: true };
     }
     if (!this.client || !env.openAiModel) {
-      return { allowed: false, reason: 'ai_unconfigured' };
+      return { allowed: false, reason: 'ai_unconfigured', executionAllowedWithoutAi: true };
     }
-    if (!['validated', 'borderline'].includes(setup.status)) {
-      return { allowed: false, reason: 'status_not_reviewable' };
+    if (!['validated', 'borderline'].includes(setupRow.status)) {
+      return { allowed: false, reason: 'status_not_reviewable', executionAllowedWithoutAi: false };
     }
-    if (!env.allowedSymbols.includes(setup.symbol) || !env.allowedTimeframes.includes(setup.timeframe)) {
-      return { allowed: false, reason: 'symbol_or_timeframe_not_ai_allowed' };
-    }
-    if (env.aiOnlyOnBorderlineSetups && !setup.borderline) {
-      return { allowed: false, reason: 'ai_only_on_borderline' };
-    }
-    if (env.aiOnlyOnValidSetups && !['validated', 'borderline'].includes(setup.status)) {
-      return { allowed: false, reason: 'ai_only_on_valid' };
+    if (env.aiOnlyOnBorderlineSetups && !setupRow.borderline) {
+      return { allowed: false, reason: 'rules_only_non_borderline', executionAllowedWithoutAi: true };
     }
 
     const now = nowUtc();
@@ -70,17 +62,17 @@ class AiService {
     const [hourCount, dayCount, recentlyReviewed] = await Promise.all([
       repository.countRecentAiCalls(null, hourAgo.toISOString()),
       repository.countRecentAiCalls(null, dayAgo.toISOString()),
-      repository.hasRecentAiReview(null, setup.setupFingerprint, dedupSince.toISOString()),
+      repository.hasRecentAiReview(null, setupRow.setup_fingerprint, dedupSince.toISOString()),
     ]);
 
     if (hourCount >= env.aiMaxCallsPerHour) {
-      return { allowed: false, reason: 'ai_hourly_limit_reached' };
+      return { allowed: false, reason: 'ai_hourly_limit_reached', executionAllowedWithoutAi: true };
     }
     if (dayCount >= env.aiMaxCallsPerDay) {
-      return { allowed: false, reason: 'ai_daily_limit_reached' };
+      return { allowed: false, reason: 'ai_daily_limit_reached', executionAllowedWithoutAi: true };
     }
     if (recentlyReviewed) {
-      return { allowed: false, reason: 'ai_dedup_window_hit' };
+      return { allowed: false, reason: 'ai_dedup_window_hit', executionAllowedWithoutAi: true };
     }
 
     return { allowed: true };
@@ -91,19 +83,14 @@ class AiService {
     if (!gate.allowed) {
       return {
         called: false,
-        skippedReason: gate.reason,
-        passed: !env.openAiEnabled,
+        passed: gate.executionAllowedWithoutAi,
+        requiredForExecution: false,
+        reason: gate.reason,
       };
     }
 
     const inputJson = buildAiInput(setupPayload);
-    const systemPrompt = [
-      'You are reviewing a forex setup after all hard rules already passed.',
-      'Return JSON only.',
-      'Do not add markdown or prose outside JSON.',
-      'Never override hard rules. Only score quality and decide if execution should proceed.',
-      'Use decision_review as buy or sell matching the provided trend direction.',
-    ].join(' ');
+    const startedAt = Date.now();
 
     try {
       const response = await this.client.chat.completions.create({
@@ -111,58 +98,66 @@ class AiService {
         temperature: 0.1,
         response_format: { type: 'json_object' },
         messages: [
-          { role: 'system', content: systemPrompt },
+          {
+            role: 'system',
+            content: [
+              'You are reviewing a forex setup after all hard rules already passed.',
+              'Return JSON only.',
+              'Do not override hard rules.',
+              'Keep the review compact and execution-oriented.',
+            ].join(' '),
+          },
           { role: 'user', content: JSON.stringify(inputJson) },
         ],
       });
 
-      const content = response.choices?.[0]?.message?.content || '{}';
-      const rawOutput = JSON.parse(content);
+      const rawOutput = JSON.parse(response.choices?.[0]?.message?.content || '{}');
       const normalized = normalizeAiOutput(rawOutput);
       const passed = normalized.shouldExecute && normalized.confidenceScore >= env.aiMinConfidenceToExecute;
 
-      if (env.dbWriteAiLogs) {
-        await repository.insertAiDecisionLog(null, {
-          setupId: setupRow.id,
-          modelName: env.openAiModel,
-          promptVersion,
-          inputJson: env.aiStoreRawInput ? inputJson : null,
-          outputJson: env.aiStoreRawOutput ? rawOutput : null,
-          decisionReview: normalized.decisionReview,
-          confidenceScore: normalized.confidenceScore,
-          quality: normalized.quality,
-          explanation: normalized.summary,
-          tokenEstimateInput: response.usage?.prompt_tokens || null,
-          tokenEstimateOutput: response.usage?.completion_tokens || null,
-        });
-      }
+      await repository.insertAiDecisionLog(null, {
+        setupId: setupRow.id,
+        modelName: env.openAiModel,
+        promptVersion: env.promptVersion,
+        inputJson,
+        outputJson: rawOutput,
+        decisionReview: normalized.decisionReview,
+        confidenceScore: normalized.confidenceScore,
+        quality: normalized.quality,
+        explanation: normalized.summary,
+        tokenEstimateInput: response.usage?.prompt_tokens || null,
+        tokenEstimateOutput: response.usage?.completion_tokens || null,
+        latencyMs: Date.now() - startedAt,
+      });
 
       return {
         called: true,
         passed,
+        requiredForExecution: true,
         ...normalized,
       };
     } catch (error) {
-      logger.error('AI review failed', { error: error.message, setupId: setupRow.id });
-      if (env.dbWriteAiLogs) {
-        await repository.insertAiDecisionLog(null, {
-          setupId: setupRow.id,
-          modelName: env.openAiModel || 'unconfigured',
-          promptVersion,
-          inputJson: env.aiStoreRawInput ? inputJson : null,
-          outputJson: env.aiStoreRawOutput ? { error: error.message } : null,
-          decisionReview: null,
-          confidenceScore: null,
-          quality: 'failed',
-          explanation: error.message,
-          tokenEstimateInput: null,
-          tokenEstimateOutput: null,
-        });
-      }
+      logger.error('AI review failed', { setupId: setupRow.id, error: error.message });
+      await repository.insertAiDecisionLog(null, {
+        setupId: setupRow.id,
+        modelName: env.openAiModel || 'unconfigured',
+        promptVersion: env.promptVersion,
+        inputJson,
+        outputJson: { error: error.message },
+        decisionReview: null,
+        confidenceScore: null,
+        quality: 'failed',
+        explanation: error.message,
+        tokenEstimateInput: null,
+        tokenEstimateOutput: null,
+        latencyMs: Date.now() - startedAt,
+      });
+
       return {
         called: true,
         passed: Boolean(env.aiFailOpen),
-        failed: true,
+        requiredForExecution: true,
+        reason: 'ai_call_failed',
         error: error.message,
       };
     }

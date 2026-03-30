@@ -29,3 +29,17 @@ Thumbs.db
 # Database dumps
 *.sql
 *.dump
+!database/*.sql
+!backend/src/db/migrations/*.sql
+!backend/src/db/seeds/*.sql
+
+# Generated learning artifacts
+training-artifacts/datasets/*
+training-artifacts/models/*
+training-artifacts/evaluations/*
+training-artifacts/parameter-sets/*
+!training-artifacts/**/.gitkeep
+
+!.env.example
+!backend/.env.example
+!mt5-python-service/.env.example

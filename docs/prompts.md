@@ -2,11 +2,12 @@
 
 ## AI Review Prompt Version
 
-`trend_pullback_v1_v1`
+`tp_v2`
 
 System rules:
 - review only after hard rules pass
 - return JSON only
 - do not override hard rules
-- score execution quality and return `should_execute`
-- keep output compact and structured
+- keep output compact and execution-oriented
+- score quality and return `should_execute`
+- do not place orders or change risk sizing

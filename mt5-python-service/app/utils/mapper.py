@@ -4,9 +4,8 @@ from app.utils.numbers import normalize_price, normalize_volume
 
 try:
     import MetaTrader5 as mt5
-except ImportError:  # pragma: no cover - depends on local MT5 install
+except ImportError:  # pragma: no cover
     mt5 = None
-
 
 
 def _record_to_dict(record) -> dict:
@@ -17,12 +16,10 @@ def _record_to_dict(record) -> dict:
     return dict(record)
 
 
-
 def _utc_iso(timestamp: int | float | None) -> str | None:
     if timestamp in (None, 0):
         return None
     return datetime.fromtimestamp(timestamp, tz=UTC).isoformat().replace("+00:00", "Z")
-
 
 
 def map_trade_mode(account_or_symbol: dict) -> str:
@@ -42,7 +39,6 @@ def map_trade_mode(account_or_symbol: dict) -> str:
     return "real" if server else "unknown"
 
 
-
 def map_account(account) -> dict:
     raw = _record_to_dict(account)
     return {
@@ -56,7 +52,6 @@ def map_account(account) -> dict:
         "profit": float(raw.get("profit", 0)),
         "currency": raw.get("currency"),
     }
-
 
 
 def map_symbol(info) -> dict:
@@ -84,7 +79,6 @@ def map_symbol(info) -> dict:
     }
 
 
-
 def map_candle(rate: dict, digits: int | None = None) -> dict:
     return {
         "time": _utc_iso(rate.get("time")),
@@ -94,7 +88,6 @@ def map_candle(rate: dict, digits: int | None = None) -> dict:
         "close": normalize_price(rate.get("close"), digits),
         "tick_volume": int(rate.get("tick_volume", 0)),
     }
-
 
 
 def map_position(position, digits: int | None = None) -> dict:
@@ -114,27 +107,26 @@ def map_position(position, digits: int | None = None) -> dict:
     }
 
 
-
-def map_order(order) -> dict:
+def map_order(order, digits: int | None = None) -> dict:
     raw = _record_to_dict(order)
     return {
         "ticket": raw.get("ticket"),
+        "position_id": raw.get("position_id"),
         "symbol": raw.get("symbol"),
         "type": raw.get("type"),
         "state": raw.get("state"),
         "volume_initial": float(raw.get("volume_initial", 0)),
         "volume_current": float(raw.get("volume_current", 0)),
-        "price_open": float(raw.get("price_open", 0)),
-        "stop_loss": float(raw.get("sl", 0)),
-        "take_profit": float(raw.get("tp", 0)),
+        "price_open": normalize_price(raw.get("price_open"), digits),
+        "stop_loss": normalize_price(raw.get("sl"), digits) or 0.0,
+        "take_profit": normalize_price(raw.get("tp"), digits) or 0.0,
         "time_setup": _utc_iso(raw.get("time_setup")),
         "time_done": _utc_iso(raw.get("time_done")),
         "raw": raw,
     }
 
 
-
-def map_deal(deal) -> dict:
+def map_deal(deal, digits: int | None = None) -> dict:
     raw = _record_to_dict(deal)
     return {
         "ticket": raw.get("ticket"),
@@ -144,7 +136,7 @@ def map_deal(deal) -> dict:
         "type": raw.get("type"),
         "entry": raw.get("entry"),
         "volume": float(raw.get("volume", 0)),
-        "price": float(raw.get("price", 0)),
+        "price": normalize_price(raw.get("price"), digits) or 0.0,
         "profit": float(raw.get("profit", 0)),
         "fee": float(raw.get("fee", 0)),
         "commission": float(raw.get("commission", 0)),
@@ -152,7 +144,6 @@ def map_deal(deal) -> dict:
         "time": _utc_iso(raw.get("time")),
         "raw": raw,
     }
-
 
 
 def map_order_result(result, position_ticket: int | None = None) -> dict:

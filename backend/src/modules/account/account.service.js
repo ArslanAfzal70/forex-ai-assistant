@@ -3,10 +3,12 @@ const mt5Client = require('../mt5/mt5.client');
 const { nowUtc } = require('../../utils/time');
 
 const calculateDrawdownPercent = (account) => {
-  if (!account?.balance) {
+  const balance = Number(account?.balance || 0);
+  const equity = Number(account?.equity || 0);
+  if (balance <= 0) {
     return 0;
   }
-  return Math.max(0, ((account.balance - account.equity) / account.balance) * 100);
+  return Math.max(0, ((balance - equity) / balance) * 100);
 };
 
 const fetchAccount = async () => mt5Client.getAccount();

@@ -1,14 +1,16 @@
 const env = require('../../config/env');
-const { detectSession, nowUtc, startOfUtcDay, endOfUtcDay, timeframeSeconds } = require('../../utils/time');
+const runtime = require('../../config/runtime');
+const { detectSession, nowUtc } = require('../../utils/time');
 
 const correlationGroups = {
-  EURUSD: 'usd_macro',
-  GBPUSD: 'usd_macro',
-  USDJPY: 'usd_macro',
-  XAUUSD: 'usd_macro',
+  EURUSD: 'usd_major',
+  GBPUSD: 'usd_major',
+  USDJPY: 'usd_major',
 };
 
-const pushReject = (target, code, message) => target.push({ code, message });
+const pushReject = (target, code, group, detail, numericValue = null, thresholdValue = null) => {
+  target.push({ code, group, detail, numericValue, thresholdValue });
+};
 
 const getDailyRealizedLossPercent = (closureRows, balance) => {
   const totalLoss = closureRows
@@ -29,14 +31,16 @@ const getConsecutiveLosses = (closureRows) => {
   return count;
 };
 
-const evaluateRules = ({ watchedSymbol, account, symbolInfo, openPositions, closureRows, candidate, riskPlan }) => {
+const determineRejectionStage = (reasons = []) => reasons[0]?.group || null;
+
+const evaluateRules = ({ watchedSymbol, account, symbolInfo, openPositions, closureRows, candidate, riskPlan, dailyTradeCount }) => {
   const hardRejects = [];
   const borderlineFlags = [];
   const currentTime = nowUtc();
   const session = detectSession(currentTime);
-  const freeMarginPercent = account.equity > 0 ? (account.free_margin / account.equity) * 100 : 0;
-  const drawdownPercent = account.balance > 0 ? ((account.balance - account.equity) / account.balance) * 100 : 0;
-  const dailyLossPercent = getDailyRealizedLossPercent(closureRows, account.balance);
+  const freeMarginPercent = Number(account.equity) > 0 ? (Number(account.free_margin) / Number(account.equity)) * 100 : 0;
+  const drawdownPercent = Number(account.balance) > 0 ? ((Number(account.balance) - Number(account.equity)) / Number(account.balance)) * 100 : 0;
+  const dailyLossPercent = getDailyRealizedLossPercent(closureRows, Number(account.balance || 0));
   const consecutiveLosses = getConsecutiveLosses(closureRows);
   const duplicateSameDirection = candidate?.side
     ? openPositions.some((position) => position.symbol === watchedSymbol.symbol && position.side === candidate.side)
@@ -50,113 +54,125 @@ const evaluateRules = ({ watchedSymbol, account, symbolInfo, openPositions, clos
   const tradeMode = Number(symbolInfo.trade_mode);
 
   if (!env.allowedSymbols.includes(watchedSymbol.symbol)) {
-    pushReject(hardRejects, 'SYMBOL_NOT_ALLOWED', 'Symbol is not in ALLOWED_SYMBOLS');
+    pushReject(hardRejects, 'SYMBOL_NOT_ALLOWED', 'symbol_config', 'Symbol is not in ALLOWED_SYMBOLS');
   }
   if (!env.allowedTimeframes.includes(watchedSymbol.timeframe)) {
-    pushReject(hardRejects, 'TIMEFRAME_NOT_ALLOWED', 'Timeframe is not in ALLOWED_TIMEFRAMES');
+    pushReject(hardRejects, 'TIMEFRAME_NOT_ALLOWED', 'symbol_config', 'Timeframe is not in ALLOWED_TIMEFRAMES');
   }
   if (!watchedSymbol.is_active) {
-    pushReject(hardRejects, 'WATCHED_SYMBOL_DISABLED', 'Symbol is disabled in watched_symbols');
+    pushReject(hardRejects, 'WATCHED_SYMBOL_DISABLED', 'symbol_config', 'Watched symbol is inactive');
   }
   if (!watchedSymbol.strategy_is_active) {
-    pushReject(hardRejects, 'STRATEGY_INACTIVE', 'Strategy is inactive');
+    pushReject(hardRejects, 'STRATEGY_INACTIVE', 'symbol_config', 'Strategy is inactive');
   }
   if (!candidate?.valid) {
-    (candidate?.rejections || []).forEach((rejection) => hardRejects.push(rejection));
+    (candidate?.rejections || []).forEach((rejection) => pushReject(
+      hardRejects,
+      rejection.code,
+      rejection.group || 'strategy_validation',
+      rejection.detail || rejection.message,
+      rejection.numericValue,
+      rejection.thresholdValue,
+    ));
   }
 
   if (env.demoOnly && account.trade_mode !== 'demo') {
-    pushReject(hardRejects, 'LIVE_ACCOUNT_BLOCKED', 'Account is not demo while DEMO_ONLY=true');
+    pushReject(hardRejects, 'LIVE_ACCOUNT_BLOCKED', 'account_safety', 'Account is not demo while DEMO_ONLY=true');
   }
   if (freeMarginPercent < env.minFreeMarginPercent) {
-    pushReject(hardRejects, 'FREE_MARGIN_TOO_LOW', 'Free margin percent is below minimum');
+    pushReject(hardRejects, 'FREE_MARGIN_TOO_LOW', 'account_safety', 'Free margin percent is below minimum', freeMarginPercent, env.minFreeMarginPercent);
   }
   if (drawdownPercent > env.maxAccountDrawdownPercent) {
-    pushReject(hardRejects, 'ACCOUNT_DRAWDOWN_EXCEEDED', 'Account drawdown percent exceeds maximum');
+    pushReject(hardRejects, 'ACCOUNT_DRAWDOWN_EXCEEDED', 'account_safety', 'Account drawdown percent exceeds maximum', drawdownPercent, env.maxAccountDrawdownPercent);
   }
   if (dailyLossPercent > env.maxDailyLossPercent) {
-    pushReject(hardRejects, 'DAILY_LOSS_EXCEEDED', 'Daily realized loss percent exceeds maximum');
+    pushReject(hardRejects, 'DAILY_LOSS_EXCEEDED', 'account_safety', 'Daily realized loss percent exceeds maximum', dailyLossPercent, env.maxDailyLossPercent);
   }
-  if (consecutiveLosses > env.maxConsecutiveLossesPerDay) {
-    pushReject(hardRejects, 'MAX_CONSECUTIVE_LOSSES_EXCEEDED', 'Max consecutive losses per day exceeded');
+  if (consecutiveLosses >= env.maxConsecutiveLossesPerDay) {
+    pushReject(hardRejects, 'MAX_CONSECUTIVE_LOSSES_EXCEEDED', 'account_safety', 'Consecutive losses threshold reached', consecutiveLosses, env.maxConsecutiveLossesPerDay);
   }
 
   if (openPositions.length >= env.maxOpenTradesTotal) {
-    pushReject(hardRejects, 'MAX_OPEN_TRADES_TOTAL_REACHED', 'Open trades count reached global maximum');
+    pushReject(hardRejects, 'MAX_OPEN_TRADES_TOTAL_REACHED', 'position_exposure', 'Open trades count reached global maximum', openPositions.length, env.maxOpenTradesTotal);
   }
   if (openPositions.filter((position) => position.symbol === watchedSymbol.symbol).length >= env.maxOpenTradesPerSymbol) {
-    pushReject(hardRejects, 'MAX_OPEN_TRADES_PER_SYMBOL_REACHED', 'Open trades count reached per-symbol maximum');
+    pushReject(hardRejects, 'MAX_OPEN_TRADES_PER_SYMBOL_REACHED', 'position_exposure', 'Open trades count reached per-symbol maximum');
   }
   if (duplicateSameDirection) {
-    pushReject(hardRejects, 'DUPLICATE_SAME_DIRECTION_POSITION', 'Open position in same direction already exists');
+    pushReject(hardRejects, 'DUPLICATE_SAME_DIRECTION_POSITION', 'position_exposure', 'Open position in same direction already exists');
   }
   if (oppositePosition && !env.hedgingEnabled) {
-    pushReject(hardRejects, 'HEDGING_DISABLED', 'Opposite position exists while hedging is disabled');
+    pushReject(hardRejects, 'HEDGING_DISABLED', 'position_exposure', 'Opposite position exists while hedging is disabled');
   }
   if (correlatedExposurePercent > env.maxCorrelatedExposurePercent) {
-    pushReject(hardRejects, 'CORRELATED_EXPOSURE_EXCEEDED', 'Correlated symbol exposure exceeds maximum percent');
+    pushReject(hardRejects, 'CORRELATED_EXPOSURE_EXCEEDED', 'position_exposure', 'Correlated exposure exceeds maximum', correlatedExposurePercent, env.maxCorrelatedExposurePercent);
   }
 
   if (!symbolInfo.visible || !symbolInfo.select || Number(symbolInfo.bid) <= 0 || Number(symbolInfo.ask) <= 0) {
-    pushReject(hardRejects, 'MARKET_CLOSED', 'Market appears closed for symbol');
+    pushReject(hardRejects, 'MARKET_CLOSED', 'market_quality', 'Market appears closed for symbol');
   }
   if (tradeMode === 0 || tradeMode === 3 || (candidate?.side === 'buy' && tradeMode === 2) || (candidate?.side === 'sell' && tradeMode === 1)) {
-    pushReject(hardRejects, 'SYMBOL_TRADE_MODE_DISALLOWS_TRADING', 'Symbol trading mode disallows trading');
+    pushReject(hardRejects, 'SYMBOL_TRADE_MODE_DISALLOWS_TRADING', 'market_quality', 'Symbol trade mode disallows trading');
   }
   if (Number(symbolInfo.spread) > env.maxSpreadPoints) {
-    pushReject(hardRejects, 'SPREAD_TOO_HIGH', 'Spread points exceed maximum');
+    pushReject(hardRejects, 'SPREAD_TOO_HIGH', 'market_quality', 'Spread points exceed maximum', Number(symbolInfo.spread), env.maxSpreadPoints);
   }
   if ((candidate?.atrPoints ?? 0) < env.minAtrPoints) {
-    pushReject(hardRejects, 'ATR_TOO_LOW', 'ATR is below minimum threshold');
+    pushReject(hardRejects, 'ATR_TOO_LOW', 'market_quality', 'ATR is below minimum threshold', candidate?.atrPoints ?? 0, env.minAtrPoints);
   }
   if ((candidate?.atrPoints ?? 0) > env.maxAtrPoints) {
-    pushReject(hardRejects, 'ATR_TOO_HIGH', 'ATR is above maximum threshold');
+    pushReject(hardRejects, 'ATR_TOO_HIGH', 'market_quality', 'ATR is above maximum threshold', candidate?.atrPoints ?? 0, env.maxAtrPoints);
   }
   if (env.orderDeviationPoints <= 0) {
-    pushReject(hardRejects, 'INVALID_DEVIATION', 'Slippage/deviation setting is invalid');
+    pushReject(hardRejects, 'INVALID_DEVIATION', 'market_quality', 'Deviation setting is invalid', env.orderDeviationPoints, 1);
   }
   if (!env.allowedSessions.includes(session)) {
-    pushReject(hardRejects, 'SESSION_NOT_ALLOWED', 'Current session is not allowed');
+    pushReject(hardRejects, 'SESSION_NOT_ALLOWED', 'market_quality', 'Current session is not allowed');
   }
   if (env.blockedHoursUtc.includes(currentTime.getUTCHours())) {
-    pushReject(hardRejects, 'BLOCKED_HOUR', 'Current hour is blocked');
+    pushReject(hardRejects, 'BLOCKED_HOUR', 'market_quality', 'Current hour is blocked', currentTime.getUTCHours());
   }
   if (!candidate?.contextJson?.strategy?.usedClosedCandle) {
-    pushReject(hardRejects, 'CANDLE_NOT_CONFIRMED', 'Candle close confirmation is required');
+    pushReject(hardRejects, 'CANDLE_NOT_CONFIRMED', 'market_quality', 'Strategy requires candle-close confirmation');
   }
 
   if (!candidate?.trendDirection) {
-    pushReject(hardRejects, 'TREND_NOT_CLEAR', 'Trend direction not clear');
+    pushReject(hardRejects, 'TREND_NOT_CLEAR', 'strategy_validation', 'Trend direction not clear');
   }
   if (!candidate?.entryPrice) {
-    pushReject(hardRejects, 'ENTRY_NOT_DERIVED', 'Entry price could not be derived');
+    pushReject(hardRejects, 'ENTRY_NOT_DERIVED', 'strategy_validation', 'Entry price could not be derived');
   }
   if (!candidate?.stopLoss) {
-    pushReject(hardRejects, 'STOP_LOSS_NOT_DERIVED', 'Stop loss could not be derived');
+    pushReject(hardRejects, 'STOP_LOSS_NOT_DERIVED', 'strategy_validation', 'Stop loss could not be derived');
   }
   if (!candidate?.takeProfit) {
-    pushReject(hardRejects, 'TAKE_PROFIT_NOT_DERIVED', 'Take profit could not be derived');
+    pushReject(hardRejects, 'TAKE_PROFIT_NOT_DERIVED', 'strategy_validation', 'Take profit could not be derived');
   }
   if ((candidate?.riskRewardRatio ?? 0) < env.minRiskRewardRatio) {
-    pushReject(hardRejects, 'RISK_REWARD_TOO_LOW', 'Planned RR is below minimum');
+    pushReject(hardRejects, 'RISK_REWARD_TOO_LOW', 'strategy_validation', 'Planned RR is below minimum', candidate?.riskRewardRatio ?? 0, env.minRiskRewardRatio);
   }
   if ((candidate?.entryDistancePoints ?? 0) > env.maxEntryDistancePoints) {
-    pushReject(hardRejects, 'ENTRY_DISTANCE_TOO_HIGH', 'Entry distance from ideal zone exceeds maximum');
+    pushReject(hardRejects, 'ENTRY_DISTANCE_TOO_HIGH', 'strategy_validation', 'Entry distance exceeds maximum', candidate?.entryDistancePoints ?? 0, env.maxEntryDistancePoints);
   }
   if (candidate?.expiresAt && new Date(candidate.expiresAt) <= currentTime) {
-    pushReject(hardRejects, 'SETUP_EXPIRED', 'Setup age exceeds configured expiry');
+    pushReject(hardRejects, 'SETUP_EXPIRED', 'strategy_validation', 'Setup is already expired');
   }
   if ((candidate?.stopLossPoints ?? 0) < Number(symbolInfo.trade_stops_level || 0)) {
-    pushReject(hardRejects, 'BROKER_STOP_LEVEL_TOO_CLOSE', 'Stop loss is below broker minimum stop level');
+    pushReject(hardRejects, 'BROKER_STOP_LEVEL_TOO_CLOSE', 'strategy_validation', 'Stop loss is below broker minimum stop level', candidate?.stopLossPoints ?? 0, Number(symbolInfo.trade_stops_level || 0));
   }
   if ((candidate?.stopLossPoints ?? 0) > env.maxStopLossPoints) {
-    pushReject(hardRejects, 'STOP_LOSS_TOO_WIDE', 'Stop loss points exceed maximum');
+    pushReject(hardRejects, 'STOP_LOSS_TOO_WIDE', 'strategy_validation', 'Stop loss exceeds maximum', candidate?.stopLossPoints ?? 0, env.maxStopLossPoints);
   }
   if ((candidate?.stopLossPoints ?? 0) < env.minStopLossPoints) {
-    pushReject(hardRejects, 'STOP_LOSS_TOO_TIGHT', 'Stop loss points are below minimum');
+    pushReject(hardRejects, 'STOP_LOSS_TOO_TIGHT', 'strategy_validation', 'Stop loss is below minimum', candidate?.stopLossPoints ?? 0, env.minStopLossPoints);
   }
 
-  (riskPlan?.errors || []).forEach((item) => hardRejects.push(item));
+  for (const error of riskPlan?.errors || []) {
+    pushReject(hardRejects, error.code, error.group || 'risk', error.detail || error.message, error.numericValue, error.thresholdValue);
+  }
+  if (dailyTradeCount >= env.maxTradesPerDay) {
+    pushReject(hardRejects, 'MAX_TRADES_PER_DAY_REACHED', 'risk', 'Daily trade count limit reached', dailyTradeCount, env.maxTradesPerDay);
+  }
 
   if (hardRejects.length === 0) {
     if ((candidate?.riskRewardRatio ?? 0) > env.minRiskRewardRatio && (candidate?.riskRewardRatio ?? 0) < env.targetRiskRewardRatio) {
@@ -171,11 +187,9 @@ const evaluateRules = ({ watchedSymbol, account, symbolInfo, openPositions, clos
     if (candidate?.confirmationStrength === 'weak') {
       borderlineFlags.push('weak_confirmation_body');
     }
-    const plannedRoom = Math.abs(candidate.takeProfit - candidate.entryPrice) / symbolInfo.point;
-    if (
-      (candidate?.trendDirection === 'bullish' && candidate?.distanceToResistancePoints !== null && candidate.distanceToResistancePoints < plannedRoom) ||
-      (candidate?.trendDirection === 'bearish' && candidate?.distanceToSupportPoints !== null && candidate.distanceToSupportPoints < plannedRoom)
-    ) {
+    const tpRoom = Number(candidate?.takeProfitPoints ?? 0);
+    if ((candidate?.trendDirection === 'bullish' && candidate?.distanceToResistancePoints !== null && candidate.distanceToResistancePoints < tpRoom) ||
+        (candidate?.trendDirection === 'bearish' && candidate?.distanceToSupportPoints !== null && candidate.distanceToSupportPoints < tpRoom)) {
       borderlineFlags.push('nearby_structure_limits_tp');
     }
     if ((candidate?.atrPoints ?? 0) >= env.maxAtrPoints * 0.85) {
@@ -193,13 +207,35 @@ const evaluateRules = ({ watchedSymbol, account, symbolInfo, openPositions, clos
     correlatedExposurePercent,
     hardRejects,
     borderlineFlags,
-    status: hardRejects.length > 0 ? 'rejected' : borderlineFlags.length > 0 ? 'borderline' : 'validated',
+    rejectionStage: determineRejectionStage(hardRejects),
+    status: hardRejects.length > 0 ? 'rejected' : (borderlineFlags.length > 0 ? 'borderline' : 'validated'),
   };
 };
 
-const evaluateFinalExecutionGate = ({ setup, account, aiResult, riskPlan, duplicateOrderCount, orderPayload, isManual }) => {
+const evaluateSetupFreshness = ({ setup, symbolInfo }) => {
   const reasons = [];
-  if (!isManual && !require('../../config/runtime').getRuntimeState().autoExecutionEnabled) {
+  const now = nowUtc();
+  if (setup.expires_at && new Date(setup.expires_at) <= now) {
+    reasons.push({ code: 'SETUP_EXPIRED', message: 'Setup expired by candle age' });
+  }
+  const idealZonePrice = Number(setup.context_json?.pricing?.idealZonePrice || 0);
+  const currentEntry = (setup.market_direction === 'bullish' || setup.marketDirection === 'bullish') ? Number(symbolInfo.ask) : Number(symbolInfo.bid);
+  const point = Number(symbolInfo.point || 0.00001);
+  if (idealZonePrice > 0) {
+    const distancePoints = Math.abs(currentEntry - idealZonePrice) / point;
+    if (distancePoints > env.maxEntryDistancePoints) {
+      reasons.push({ code: 'ENTRY_DISTANCE_TOO_HIGH', message: 'Current price moved too far from ideal zone', numericValue: distancePoints, thresholdValue: env.maxEntryDistancePoints });
+    }
+  }
+  return {
+    passed: reasons.length === 0,
+    reasons,
+  };
+};
+
+const evaluateFinalExecutionGate = ({ setup, account, aiDecision, riskPlan, duplicateOrderCount, orderPayload, isManual, freshness }) => {
+  const reasons = [];
+  if (!isManual && !runtime.getRuntimeState().autoExecutionEnabled) {
     reasons.push({ code: 'AUTO_EXECUTION_DISABLED', message: 'Auto execution is disabled' });
   }
   if (env.demoOnly && account.trade_mode !== 'demo') {
@@ -208,17 +244,20 @@ const evaluateFinalExecutionGate = ({ setup, account, aiResult, riskPlan, duplic
   if (setup.status !== 'validated') {
     reasons.push({ code: 'SETUP_NOT_VALIDATED', message: 'Setup status must be validated before execution' });
   }
-  if (env.openAiEnabled && !aiResult?.passed && !env.aiFailOpen) {
+  if (freshness && !freshness.passed) {
+    freshness.reasons.forEach((reason) => reasons.push(reason));
+  }
+  if (aiDecision?.requiredForExecution && !aiDecision.passed) {
     reasons.push({ code: 'AI_GATE_NOT_PASSED', message: 'AI review did not pass execution threshold' });
   }
   if (!riskPlan?.valid) {
     reasons.push({ code: 'RISK_PLAN_INVALID', message: 'Risk engine did not return a valid lot size' });
   }
-  if (!orderPayload?.symbol || !orderPayload?.volume || orderPayload.volume <= 0) {
-    reasons.push({ code: 'ORDER_PAYLOAD_INVALID', message: 'Order payload failed broker constraints validation' });
+  if (!orderPayload?.symbol || !orderPayload?.volume || Number(orderPayload.volume) <= 0 || Number(orderPayload.deviation_points) <= 0) {
+    reasons.push({ code: 'ORDER_PAYLOAD_INVALID', message: 'Order payload failed broker constraint validation' });
   }
   if (duplicateOrderCount > 0) {
-    reasons.push({ code: 'DUPLICATE_ORDER_SUBMISSION', message: 'Duplicate order already submitted for setup' });
+    reasons.push({ code: 'DUPLICATE_ORDER_SUBMISSION', message: 'Duplicate order already exists for this setup' });
   }
   return {
     passed: reasons.length === 0,
@@ -228,5 +267,6 @@ const evaluateFinalExecutionGate = ({ setup, account, aiResult, riskPlan, duplic
 
 module.exports = {
   evaluateRules,
+  evaluateSetupFreshness,
   evaluateFinalExecutionGate,
 };

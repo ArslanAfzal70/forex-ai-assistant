@@ -1,5 +1,5 @@
-const env = require('../../config/env');
 const db = require('../../config/db');
+const env = require('../../config/env');
 const repository = require('../../db/queries/repository');
 const mt5Client = require('../mt5/mt5.client');
 const aiService = require('../ai/ai.service');
@@ -8,15 +8,15 @@ const tradesService = require('../trades/trades.service');
 const accountService = require('../account/account.service');
 const telegramService = require('../telegram/telegram.service');
 const logsService = require('../logs/logs.service');
-const { evaluateRules } = require('../rules/rules.engine');
+const { evaluateRules, evaluateSetupFreshness } = require('../rules/rules.engine');
 const { getStrategy } = require('../strategies');
-const { decisionSources, serviceNames } = require('../../utils/enums');
+const { buildSetupFeatures } = require('../learning/featureBuilder');
+const { decisionSources, serviceNames, setupStatuses } = require('../../utils/enums');
 const { nowUtc, startOfUtcDay, endOfUtcDay } = require('../../utils/time');
 const { AppError } = require('../../utils/errors');
 
-const buildRejectedFingerprint = (watchedSymbol, status) => (
-  `${watchedSymbol.strategy_code}|${watchedSymbol.symbol}|${watchedSymbol.timeframe}|${status}|${nowUtc().toISOString()}`
-);
+const buildRejectedFingerprint = (watchedSymbol, status) => `${watchedSymbol.strategy_code}|${watchedSymbol.symbol}|${watchedSymbol.timeframe}|${status}|${nowUtc().toISOString()}`;
+const mergeContext = (current, patch) => ({ ...(current || {}), ...(patch || {}) });
 
 const buildSetupInsertPayload = ({ watchedSymbol, candidate, ruleEvaluation, riskPlan }) => ({
   strategyId: watchedSymbol.strategy_id,
@@ -25,8 +25,13 @@ const buildSetupInsertPayload = ({ watchedSymbol, candidate, ruleEvaluation, ris
   setupFingerprint: candidate.setupFingerprint || buildRejectedFingerprint(watchedSymbol, ruleEvaluation.status),
   marketDirection: candidate.marketDirection || 'unknown',
   status: ruleEvaluation.status,
+  rejectionStage: ruleEvaluation.rejectionStage,
   borderline: ruleEvaluation.status === 'borderline',
   decisionSource: decisionSources.RULES,
+  rulesVersion: watchedSymbol.active_rules_version || env.activeRulesVersion,
+  parameterSetVersion: watchedSymbol.active_parameter_set_version || env.activeParameterSetVersion,
+  modelVersion: watchedSymbol.active_model_version || env.activeModelVersion,
+  featureSchemaVersion: env.featureSchemaVersion,
   entryPrice: candidate.entryPrice ?? null,
   stopLoss: candidate.stopLoss ?? null,
   takeProfit: candidate.takeProfit ?? null,
@@ -35,17 +40,14 @@ const buildSetupInsertPayload = ({ watchedSymbol, candidate, ruleEvaluation, ris
   atrPoints: candidate.atrPoints ?? null,
   trendStrengthScore: candidate.trendStrengthScore ?? null,
   confirmationType: candidate.confirmationType ?? null,
-  setupReason: candidate.setupReason || (ruleEvaluation.hardRejects[0]?.message ?? 'Rule rejection'),
+  setupReason: candidate.setupReason || ruleEvaluation.hardRejects[0]?.detail || 'Rule evaluation',
   contextJson: {
     ...(candidate.contextJson || {}),
     session: ruleEvaluation.session,
     notes: candidate.notes || null,
     ruleEvaluation,
     riskPlan,
-    distanceToResistancePoints: candidate.distanceToResistancePoints ?? null,
-    distanceToSupportPoints: candidate.distanceToSupportPoints ?? null,
     borderlineFlags: ruleEvaluation.borderlineFlags,
-    candidateValid: Boolean(candidate.valid),
   },
   aiCalled: false,
   detectedAt: nowUtc().toISOString(),
@@ -54,12 +56,9 @@ const buildSetupInsertPayload = ({ watchedSymbol, candidate, ruleEvaluation, ris
 
 const buildAiPayload = (setupRow, candidate, ruleEvaluation) => ({
   id: setupRow.id,
-  setupFingerprint: setupRow.setup_fingerprint,
   symbol: setupRow.symbol,
   timeframe: setupRow.timeframe,
-  status: setupRow.status,
-  borderline: setupRow.borderline,
-  marketDirection: candidate.marketDirection,
+  trendDirection: candidate.trendDirection,
   entryPrice: candidate.entryPrice,
   stopLoss: candidate.stopLoss,
   takeProfit: candidate.takeProfit,
@@ -75,6 +74,74 @@ const buildAiPayload = (setupRow, candidate, ruleEvaluation) => ({
   notes: candidate.notes,
 });
 
+const persistSetupAudit = async ({ watchedSymbol, candidate, ruleEvaluation, riskPlan, marketState }) => db.withTransaction(async (client) => {
+  const setupRow = await repository.insertTradeSetup(client, buildSetupInsertPayload({ watchedSymbol, candidate, ruleEvaluation, riskPlan }));
+  const featurePayload = buildSetupFeatures({
+    candidate,
+    ruleEvaluation,
+    marketState: {
+      symbolInfo: marketState.symbolInfo,
+      account: marketState.account,
+      config: {
+        maxAtrPoints: env.maxAtrPoints,
+        minAtrPoints: env.minAtrPoints,
+        maxSpreadPoints: env.maxSpreadPoints,
+      },
+    },
+  });
+  await repository.upsertTradeSetupFeatures(client, { setupId: setupRow.id, ...featurePayload });
+  await repository.replaceTradeSetupRejectionReasons(client, setupRow.id, ruleEvaluation.hardRejects);
+  if (env.storeMarketSnapshots) {
+    await repository.upsertMarketSnapshot(client, {
+      setupId: setupRow.id,
+      symbol: watchedSymbol.symbol,
+      timeframe: watchedSymbol.timeframe,
+      snapshotTime: nowUtc().toISOString(),
+      lastPrice: candidate.entryPrice ?? null,
+      bid: marketState.symbolInfo.bid,
+      ask: marketState.symbolInfo.ask,
+      spreadPoints: marketState.symbolInfo.spread,
+      candlesJson: marketState.candles,
+      indicatorsJson: candidate.contextJson?.indicators || null,
+      structureJson: candidate.contextJson?.structure || null,
+      symbolInfoJson: marketState.symbolInfo,
+      accountStateJson: marketState.account,
+    });
+  }
+  return setupRow;
+});
+
+const maybeSendRiskWarning = async (watchedSymbol, ruleEvaluation) => {
+  const riskReasons = ruleEvaluation.hardRejects.filter((reason) => ['account_safety', 'risk'].includes(reason.group));
+  if (!riskReasons.length) {
+    return;
+  }
+  await telegramService.sendMessage(telegramService.formatRiskWarning({ symbol: watchedSymbol.symbol, timeframe: watchedSymbol.timeframe, reasons: riskReasons }));
+};
+
+const finalizeSetupAfterAi = async (setupRow, aiDecision) => {
+  const mergedContext = mergeContext(setupRow.context_json, { aiDecision });
+  if (!aiDecision.called) {
+    return repository.updateTradeSetup(null, setupRow.id, { contextJson: mergedContext });
+  }
+  if (aiDecision.passed) {
+    return repository.updateTradeSetup(null, setupRow.id, {
+      status: setupStatuses.VALIDATED,
+      borderline: false,
+      decisionSource: decisionSources.RULES_AND_AI,
+      setupReason: aiDecision.summary || setupRow.setup_reason,
+      aiCalled: true,
+      contextJson: mergedContext,
+    });
+  }
+  return repository.updateTradeSetup(null, setupRow.id, {
+    status: setupStatuses.AI_REJECTED,
+    decisionSource: decisionSources.RULES_AND_AI,
+    aiCalled: true,
+    contextJson: mergedContext,
+  });
+};
+
 const scanSingleMarket = async (watchedSymbol) => {
   const strategy = getStrategy(watchedSymbol.strategy_code);
   if (!strategy) {
@@ -83,7 +150,7 @@ const scanSingleMarket = async (watchedSymbol) => {
 
   const [symbolInfo, candlesResponse, account, openPositions] = await Promise.all([
     mt5Client.getSymbol(watchedSymbol.symbol),
-    mt5Client.getCandles(watchedSymbol.symbol, watchedSymbol.timeframe, 300),
+    mt5Client.getCandles(watchedSymbol.symbol, watchedSymbol.timeframe, env.scanCandleCount),
     accountService.fetchAccount(),
     mt5Client.getPositions(),
   ]);
@@ -95,143 +162,67 @@ const scanSingleMarket = async (watchedSymbol) => {
     repository.getTodaysTradeCount(null, todayStart.toISOString(), todayEnd.toISOString()),
   ]);
 
+  const parameterSet = await repository.getApplicableParameterSet(null, watchedSymbol.strategy_id, watchedSymbol.symbol, watchedSymbol.timeframe);
   const candidate = strategy({
     symbol: watchedSymbol.symbol,
     timeframe: watchedSymbol.timeframe,
     candles: candlesResponse.candles,
     symbolInfo,
+    parameters: parameterSet?.params_json || {},
   });
   candidate.spreadPoints = Number(symbolInfo.spread || 0);
 
-  const riskPlan = candidate.valid
-    ? riskService.calculateRiskPlan({ account, symbolInfo, candidate, dailyTradeCount })
-    : { valid: false, errors: [] };
+  const riskPlan = candidate.valid ? riskService.calculateRiskPlan({ account, symbolInfo, candidate, dailyTradeCount }) : { valid: false, errors: [] };
+  const ruleEvaluation = evaluateRules({ watchedSymbol, account, symbolInfo, openPositions, closureRows, candidate, riskPlan, dailyTradeCount });
+  const setupRow = await persistSetupAudit({ watchedSymbol, candidate, ruleEvaluation, riskPlan, marketState: { symbolInfo, account, candles: candlesResponse.candles } });
 
-  const ruleEvaluation = evaluateRules({
-    watchedSymbol,
-    account,
-    symbolInfo,
-    openPositions,
-    closureRows,
-    candidate,
-    riskPlan,
-  });
-
-  if (ruleEvaluation.status === 'rejected' && !env.storeRejectedSetups) {
-    return {
-      symbol: watchedSymbol.symbol,
-      timeframe: watchedSymbol.timeframe,
-      status: 'rejected_not_stored',
-      hardRejects: ruleEvaluation.hardRejects,
-    };
+  if (ruleEvaluation.status === setupStatuses.REJECTED) {
+    await maybeSendRiskWarning(watchedSymbol, ruleEvaluation);
+    return { symbol: watchedSymbol.symbol, timeframe: watchedSymbol.timeframe, status: setupRow.status, setupId: setupRow.id, hardRejects: ruleEvaluation.hardRejects };
   }
 
-  let setupRow = await repository.insertTradeSetup(null, buildSetupInsertPayload({ watchedSymbol, candidate, ruleEvaluation, riskPlan }));
+  const aiDecision = await aiService.reviewSetup(setupRow, buildAiPayload(setupRow, candidate, ruleEvaluation));
+  const updatedSetup = await finalizeSetupAfterAi(setupRow, aiDecision);
 
-  if (ruleEvaluation.status === 'rejected') {
-    return {
-      symbol: watchedSymbol.symbol,
-      timeframe: watchedSymbol.timeframe,
-      status: setupRow.status,
-      setupId: setupRow.id,
-      hardRejects: ruleEvaluation.hardRejects,
-    };
+  await telegramService.sendMessage(telegramService.formatSetupDetected({ setup: updatedSetup, borderlineFlags: ruleEvaluation.borderlineFlags, riskPlan, aiDecision }));
+
+  if (updatedSetup.status !== setupStatuses.VALIDATED) {
+    return { symbol: watchedSymbol.symbol, timeframe: watchedSymbol.timeframe, status: updatedSetup.status, setupId: updatedSetup.id, execution: 'not_actionable' };
+  }
+  if (!require('../../config/runtime').getRuntimeState().autoExecutionEnabled) {
+    return { symbol: watchedSymbol.symbol, timeframe: watchedSymbol.timeframe, status: updatedSetup.status, setupId: updatedSetup.id, execution: 'auto_execution_disabled' };
   }
 
-  await telegramService.sendMessage([
-    'SETUP DETECTED',
-    `Strategy: ${watchedSymbol.strategy_code}`,
-    `Symbol: ${watchedSymbol.symbol}`,
-    `TF: ${watchedSymbol.timeframe}`,
-    `Status: ${setupRow.status}`,
-    `RR: ${Number(candidate.riskRewardRatio).toFixed(2)}`,
-  ].join('\n'));
+  const execution = await tradesService.executeSetup(updatedSetup.id, { manual: false, aiDecision });
+  return { symbol: watchedSymbol.symbol, timeframe: watchedSymbol.timeframe, status: execution.setupStatus || (execution.executed ? setupStatuses.EXECUTED : updatedSetup.status), setupId: updatedSetup.id, execution };
+};
 
-  let aiResult = { called: false, passed: !env.openAiEnabled };
-  if (env.openAiEnabled) {
-    aiResult = await aiService.reviewSetup(setupRow, buildAiPayload(setupRow, candidate, ruleEvaluation));
-    const mergedContext = {
-      ...(setupRow.context_json || {}),
-      aiResult,
-    };
-
-    if (aiResult.called && aiResult.passed) {
-      setupRow = await repository.updateTradeSetup(null, setupRow.id, {
-        status: 'validated',
-        borderline: false,
-        decisionSource: decisionSources.RULES_AND_AI,
-        setupReason: aiResult.summary || candidate.setupReason,
-        contextJson: mergedContext,
-        aiCalled: true,
-      });
-    } else if (aiResult.called && !aiResult.passed) {
-      setupRow = await repository.updateTradeSetup(null, setupRow.id, {
-        status: 'ai_rejected',
-        decisionSource: decisionSources.RULES_AND_AI,
-        contextJson: mergedContext,
-        aiCalled: true,
-      });
-      await telegramService.sendMessage([
-        'SETUP REJECTED BY AI',
-        `Symbol: ${watchedSymbol.symbol}`,
-        `TF: ${watchedSymbol.timeframe}`,
-        `Setup ID: ${setupRow.id}`,
-        `Reason: ${aiResult.summary || aiResult.error || aiResult.skippedReason}`,
-      ].join('\n'));
-    } else {
-      setupRow = await repository.updateTradeSetup(null, setupRow.id, {
-        contextJson: mergedContext,
-      });
+const expireActionableSetups = async () => {
+  const actionable = await repository.getActionableTradeSetups(null, [setupStatuses.VALIDATED, setupStatuses.BORDERLINE]);
+  for (const setup of actionable) {
+    try {
+      const symbolInfo = await mt5Client.getSymbol(setup.symbol);
+      const freshness = evaluateSetupFreshness({ setup, symbolInfo });
+      if (!freshness.passed) {
+        await repository.updateTradeSetup(null, setup.id, {
+          status: setupStatuses.EXPIRED,
+          contextJson: mergeContext(setup.context_json, { expiryCheck: freshness, expiredAt: nowUtc().toISOString() }),
+        });
+      }
+    } catch (error) {
+      await logsService.writeLog('warn', 'Failed to revalidate actionable setup', { setupId: setup.id, error: error.message }, serviceNames.JOBS);
     }
   }
-
-  if (setupRow.status !== 'validated') {
-    return {
-      symbol: watchedSymbol.symbol,
-      timeframe: watchedSymbol.timeframe,
-      status: setupRow.status,
-      setupId: setupRow.id,
-      execution: 'skipped_not_validated',
-    };
-  }
-
-  if (!require('../../config/runtime').getRuntimeState().autoExecutionEnabled) {
-    return {
-      symbol: watchedSymbol.symbol,
-      timeframe: watchedSymbol.timeframe,
-      status: setupRow.status,
-      setupId: setupRow.id,
-      autoExecution: 'disabled',
-    };
-  }
-
-  const execution = await tradesService.executeSetup(setupRow.id, {
-    manual: false,
-    aiResult,
-  });
-
-  return {
-    symbol: watchedSymbol.symbol,
-    timeframe: watchedSymbol.timeframe,
-    status: execution.executed ? 'executed' : setupRow.status,
-    setupId: setupRow.id,
-    execution,
-  };
 };
 
 const scanMarkets = async () => {
   await db.isHealthy();
-  let mt5Health;
-  try {
-    mt5Health = await mt5Client.health();
-  } catch (error) {
-    await telegramService.sendMessage(`Operational alert: MT5 service unreachable. Scan aborted. ${error.message}`);
-    throw error;
-  }
+  const mt5Health = await mt5Client.health();
   if (!mt5Health.mt5_initialized) {
-    await telegramService.sendMessage('Operational alert: MT5 service is up but terminal is not initialized. Scan aborted.');
+    await telegramService.sendMessage('Operational alert: MT5 terminal is not initialized. Scan aborted.');
     throw new AppError('MT5_NOT_INITIALIZED', 'MT5 terminal not initialized', 503);
   }
+  await expireActionableSetups();
 
   const watchedSymbols = await repository.getActiveWatchedSymbols(null);
   const results = [];
@@ -239,24 +230,12 @@ const scanMarkets = async () => {
     try {
       results.push(await scanSingleMarket(watchedSymbol));
     } catch (error) {
-      await logsService.writeLog('error', 'Market scan failed for symbol', {
-        symbol: watchedSymbol.symbol,
-        timeframe: watchedSymbol.timeframe,
-        error: error.message,
-      }, serviceNames.JOBS);
-      results.push({
-        symbol: watchedSymbol.symbol,
-        timeframe: watchedSymbol.timeframe,
-        error: error.message,
-      });
+      await logsService.writeLog('error', 'Market scan failed for symbol', { symbol: watchedSymbol.symbol, timeframe: watchedSymbol.timeframe, error: error.message }, serviceNames.JOBS);
+      results.push({ symbol: watchedSymbol.symbol, timeframe: watchedSymbol.timeframe, error: error.message });
     }
   }
   return results;
 };
 
-module.exports = {
-  scanMarkets,
-  scanSingleMarket,
-};
-
+module.exports = { scanMarkets, scanSingleMarket, expireActionableSetups };
 

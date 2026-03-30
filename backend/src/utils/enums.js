@@ -1,26 +1,48 @@
 module.exports = {
   setupStatuses: {
     REJECTED: 'rejected',
-    VALIDATED: 'validated',
     BORDERLINE: 'borderline',
+    VALIDATED: 'validated',
     AI_REJECTED: 'ai_rejected',
-    EXECUTED: 'executed',
+    ORDER_PENDING: 'order_pending',
     EXECUTION_REJECTED: 'execution_rejected',
+    EXECUTED: 'executed',
     ORDER_FAILED: 'order_failed',
+    EXPIRED: 'expired',
   },
   orderStatuses: {
     PENDING: 'pending',
     SUBMITTED: 'submitted',
     FAILED: 'failed',
+    FILLED: 'filled',
+    CANCELLED: 'cancelled',
+    RECONCILED: 'reconciled',
   },
   positionStatuses: {
     OPEN: 'open',
     CLOSED: 'closed',
+    CLOSED_PENDING_HISTORY: 'closed_pending_history',
   },
   decisionSources: {
     RULES: 'rules',
     AI: 'ai',
     RULES_AND_AI: 'rules_ai',
+  },
+  learningRunStatuses: {
+    PENDING: 'pending',
+    RUNNING: 'running',
+    COMPLETED: 'completed',
+    FAILED: 'failed',
+    SKIPPED: 'skipped',
+    PROMOTED: 'promoted',
+  },
+  registryStatuses: {
+    CANDIDATE: 'candidate',
+    ACTIVE: 'active',
+    ARCHIVED: 'archived',
+    FAILED: 'failed',
+    REJECTED: 'rejected',
+    EVALUATED: 'evaluated',
   },
   serviceNames: {
     BACKEND: 'backend',
@@ -28,5 +50,6 @@ module.exports = {
     AI: 'ai',
     TELEGRAM: 'telegram',
     JOBS: 'jobs',
+    LEARNING: 'learning',
   },
 };

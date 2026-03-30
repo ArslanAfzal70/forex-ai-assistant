@@ -17,6 +17,4 @@ const registerSyncHistoryJob = () => {
   return { name: 'syncHistory.job', run };
 };
 
-module.exports = {
-  registerSyncHistoryJob,
-};
+module.exports = { registerSyncHistoryJob };

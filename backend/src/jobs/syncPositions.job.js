@@ -17,6 +17,4 @@ const registerSyncPositionsJob = () => {
   return { name: 'syncPositions.job', run };
 };
 
-module.exports = {
-  registerSyncPositionsJob,
-};
+module.exports = { registerSyncPositionsJob };

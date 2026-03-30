@@ -35,7 +35,11 @@ class Mt5HttpClient {
     }
 
     if (!response.ok) {
-      throw new AppError(payload.error_code || 'MT5_REQUEST_FAILED', payload.message || 'MT5 request failed', response.status, payload);
+      throw new AppError(payload.error_code || 'MT5_REQUEST_FAILED', payload.message || 'MT5 request failed', response.status, {
+        path,
+        status: response.status,
+        payload,
+      });
     }
 
     return payload;
@@ -57,16 +61,21 @@ class Mt5HttpClient {
     return this.request(`/market/candles?symbol=${encodeURIComponent(symbol)}&timeframe=${encodeURIComponent(timeframe)}&count=${count}`);
   }
 
-  getPositions() {
-    return this.request('/positions');
+  getCandlesRange(symbol, timeframe, fromIso, toIso) {
+    return this.request(`/market/candles?symbol=${encodeURIComponent(symbol)}&timeframe=${encodeURIComponent(timeframe)}&from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`);
   }
 
-  getOrderHistory(dateFrom, dateTo) {
-    return this.request(`/history/orders?from=${encodeURIComponent(dateFrom)}&to=${encodeURIComponent(dateTo)}`);
+  getPositions(symbol = null) {
+    const suffix = symbol ? `?symbol=${encodeURIComponent(symbol)}` : '';
+    return this.request(`/positions${suffix}`);
   }
 
-  getDealHistory(dateFrom, dateTo) {
-    return this.request(`/history/deals?from=${encodeURIComponent(dateFrom)}&to=${encodeURIComponent(dateTo)}`);
+  getOrderHistory(fromIso, toIso) {
+    return this.request(`/history/orders?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`);
+  }
+
+  getDealHistory(fromIso, toIso) {
+    return this.request(`/history/deals?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`);
   }
 
   placeMarketOrder(payload) {

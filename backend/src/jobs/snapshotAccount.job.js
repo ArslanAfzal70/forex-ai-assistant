@@ -17,6 +17,4 @@ const registerSnapshotAccountJob = () => {
   return { name: 'snapshotAccount.job', run };
 };
 
-module.exports = {
-  registerSnapshotAccountJob,
-};
+module.exports = { registerSnapshotAccountJob };

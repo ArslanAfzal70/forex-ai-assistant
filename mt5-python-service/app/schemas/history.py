@@ -3,6 +3,7 @@ from pydantic import BaseModel
 
 class HistoryOrder(BaseModel):
     ticket: int
+    position_id: int | None = None
     symbol: str | None = None
     type: int | None = None
     state: int | None = None

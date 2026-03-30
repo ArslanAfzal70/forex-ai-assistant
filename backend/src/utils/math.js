@@ -1,27 +1,44 @@
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+const safeDivide = (numerator, denominator, fallback = 0) => (denominator ? numerator / denominator : fallback);
 
 const roundTo = (value, digits = 8) => {
+  if (!Number.isFinite(Number(value))) {
+    return 0;
+  }
   const factor = 10 ** digits;
-  return Math.round(value * factor) / factor;
+  return Math.round(Number(value) * factor) / factor;
 };
 
-const toPoints = (priceDistance, point) => Math.abs(priceDistance) / point;
-const fromPoints = (points, point) => points * point;
+const toPoints = (priceDistance, point) => safeDivide(Math.abs(priceDistance), point, 0);
+const fromPoints = (points, point) => Number(points || 0) * Number(point || 0);
 
 const floorToStep = (value, step) => {
   if (!step) {
     return value;
   }
-  return Math.floor(value / step) * step;
+  return Math.floor(Number(value) / Number(step)) * Number(step);
 };
 
 const isStepAligned = (value, step) => {
   if (!step) {
     return true;
   }
-  const rounded = Math.round(value / step);
-  return Math.abs(value - rounded * step) < 1e-9;
+  const rounded = Math.round(Number(value) / Number(step));
+  return Math.abs(Number(value) - (rounded * Number(step))) < 1e-9;
 };
+
+const sum = (values = []) => values.reduce((total, value) => total + Number(value || 0), 0);
+const average = (values = []) => safeDivide(sum(values), values.length, 0);
+
+const standardDeviation = (values = []) => {
+  if (values.length <= 1) {
+    return 0;
+  }
+  const mean = average(values);
+  return Math.sqrt(average(values.map((value) => (Number(value || 0) - mean) ** 2)));
+};
+
+const sigmoid = (value) => 1 / (1 + Math.exp(-value));
 
 const emaSeries = (values, period) => {
   if (!Array.isArray(values) || values.length < period) {
@@ -29,10 +46,10 @@ const emaSeries = (values, period) => {
   }
   const multiplier = 2 / (period + 1);
   const result = [];
-  let ema = values.slice(0, period).reduce((sum, value) => sum + value, 0) / period;
+  let ema = values.slice(0, period).reduce((total, value) => total + value, 0) / period;
   result[period - 1] = ema;
   for (let index = period; index < values.length; index += 1) {
-    ema = (values[index] - ema) * multiplier + ema;
+    ema = ((values[index] - ema) * multiplier) + ema;
     result[index] = ema;
   }
   return result;
@@ -120,18 +137,28 @@ const detectFractalSwings = (candles) => {
 const bodySize = (candle) => Math.abs(candle.close - candle.open);
 const candleRange = (candle) => Math.max(candle.high - candle.low, 1e-10);
 const bodyPercent = (candle) => bodySize(candle) / candleRange(candle);
+const upperWickSize = (candle) => candle.high - Math.max(candle.open, candle.close);
+const lowerWickSize = (candle) => Math.min(candle.open, candle.close) - candle.low;
 
 module.exports = {
   clamp,
+  safeDivide,
   roundTo,
   toPoints,
   fromPoints,
   floorToStep,
   isStepAligned,
+  sum,
+  average,
+  standardDeviation,
+  sigmoid,
   emaSeries,
   atr,
   rsi,
   detectFractalSwings,
   bodySize,
   bodyPercent,
+  candleRange,
+  upperWickSize,
+  lowerWickSize,
 };

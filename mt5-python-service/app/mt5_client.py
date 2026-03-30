@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from threading import RLock
 
 from app.config import Settings
@@ -9,7 +10,7 @@ from app.utils.timeframe import timeframe_to_mt5
 
 try:
     import MetaTrader5 as mt5
-except ImportError:  # pragma: no cover - depends on local MT5 install
+except ImportError:  # pragma: no cover
     mt5 = None
 
 
@@ -21,35 +22,20 @@ class MT5Client:
 
     def initialize(self) -> bool:
         if mt5 is None:
-            raise MT5ServiceError(
-                "MT5_IMPORT_ERROR",
-                "MetaTrader5 package is not available in this environment",
-                503,
-            )
-
+            raise MT5ServiceError("MT5_IMPORT_ERROR", "MetaTrader5 package is not available in this environment", 503)
         with self._lock:
             if self._initialized:
                 return True
-
-            kwargs = {
-                "path": self.settings.mt5_path,
-                "timeout": self.settings.mt5_timeout_ms,
-            }
+            kwargs = {"path": self.settings.mt5_path, "timeout": self.settings.mt5_timeout_ms}
             if self.settings.mt5_login is not None:
                 kwargs["login"] = self.settings.mt5_login
             if self.settings.mt5_password:
                 kwargs["password"] = self.settings.mt5_password
             if self.settings.mt5_server:
                 kwargs["server"] = self.settings.mt5_server
-
             success = mt5.initialize(**kwargs)
             if not success:
-                error = mt5.last_error()
-                raise MT5ServiceError(
-                    "MT5_INIT_FAILED",
-                    f"Unable to initialize MT5 terminal: {error}",
-                    503,
-                )
+                raise MT5ServiceError("MT5_INIT_FAILED", f"Unable to initialize MT5 terminal: {mt5.last_error()}", 503)
             self._initialized = True
             return True
 
@@ -81,13 +67,8 @@ class MT5Client:
 
     def _select_symbol(self, symbol: str) -> None:
         normalized = self._ensure_allowed_symbol(symbol)
-        selected = mt5.symbol_select(normalized, True)
-        if not selected:
-            raise MT5ServiceError(
-                "SYMBOL_SELECT_FAILED",
-                f"Unable to select symbol: {normalized}",
-                503,
-            )
+        if not mt5.symbol_select(normalized, True):
+            raise MT5ServiceError("SYMBOL_SELECT_FAILED", f"Unable to select symbol: {normalized}", 503)
 
     def get_account_info(self):
         self.ensure_initialized()
@@ -117,53 +98,44 @@ class MT5Client:
         normalized_symbol = self._ensure_allowed_symbol(symbol)
         normalized_timeframe = timeframe.upper()
         if normalized_timeframe not in self.settings.allowed_timeframes:
-            raise MT5ServiceError(
-                "TIMEFRAME_NOT_ALLOWED",
-                f"Timeframe not allowed: {normalized_timeframe}",
-                422,
-            )
+            raise MT5ServiceError("TIMEFRAME_NOT_ALLOWED", f"Timeframe not allowed: {normalized_timeframe}", 422)
         self._select_symbol(normalized_symbol)
-        rates = mt5.copy_rates_from_pos(
-            normalized_symbol,
-            timeframe_to_mt5(normalized_timeframe),
-            0,
-            count,
-        )
+        rates = mt5.copy_rates_from_pos(normalized_symbol, timeframe_to_mt5(normalized_timeframe), 0, count)
         if rates is None:
-            error = mt5.last_error()
-            raise MT5ServiceError(
-                "CANDLES_FETCH_FAILED",
-                f"Unable to fetch candles: {error}",
-                503,
-            )
+            raise MT5ServiceError("CANDLES_FETCH_FAILED", f"Unable to fetch candles: {mt5.last_error()}", 503)
+        return [dict(item) for item in rates]
+
+    def get_candles_range(self, symbol: str, timeframe: str, date_from: datetime, date_to: datetime) -> list[dict]:
+        self.ensure_initialized()
+        normalized_symbol = self._ensure_allowed_symbol(symbol)
+        normalized_timeframe = timeframe.upper()
+        if normalized_timeframe not in self.settings.allowed_timeframes:
+            raise MT5ServiceError("TIMEFRAME_NOT_ALLOWED", f"Timeframe not allowed: {normalized_timeframe}", 422)
+        self._select_symbol(normalized_symbol)
+        rates = mt5.copy_rates_range(normalized_symbol, timeframe_to_mt5(normalized_timeframe), date_from, date_to)
+        if rates is None:
+            raise MT5ServiceError("CANDLES_RANGE_FETCH_FAILED", f"Unable to fetch candle range: {mt5.last_error()}", 503)
         return [dict(item) for item in rates]
 
     def get_positions(self, symbol: str | None = None) -> list:
         self.ensure_initialized()
-        if symbol:
-            self._select_symbol(symbol)
-            positions = mt5.positions_get(symbol=symbol.upper())
-        else:
-            positions = mt5.positions_get()
+        positions = mt5.positions_get(symbol=symbol.upper()) if symbol else mt5.positions_get()
         if positions is None:
-            error = mt5.last_error()
-            raise MT5ServiceError("POSITIONS_FETCH_FAILED", f"Unable to fetch positions: {error}", 503)
+            raise MT5ServiceError("POSITIONS_FETCH_FAILED", f"Unable to fetch positions: {mt5.last_error()}", 503)
         return list(positions)
 
     def get_history_orders(self, date_from, date_to) -> list:
         self.ensure_initialized()
         orders = mt5.history_orders_get(date_from, date_to)
         if orders is None:
-            error = mt5.last_error()
-            raise MT5ServiceError("ORDER_HISTORY_FETCH_FAILED", f"Unable to fetch orders: {error}", 503)
+            raise MT5ServiceError("ORDER_HISTORY_FETCH_FAILED", f"Unable to fetch orders: {mt5.last_error()}", 503)
         return list(orders)
 
     def get_history_deals(self, date_from, date_to) -> list:
         self.ensure_initialized()
         deals = mt5.history_deals_get(date_from, date_to)
         if deals is None:
-            error = mt5.last_error()
-            raise MT5ServiceError("DEAL_HISTORY_FETCH_FAILED", f"Unable to fetch deals: {error}", 503)
+            raise MT5ServiceError("DEAL_HISTORY_FETCH_FAILED", f"Unable to fetch deals: {mt5.last_error()}", 503)
         return list(deals)
 
     def _filling_mode(self, symbol_info) -> int:
@@ -212,26 +184,20 @@ class MT5Client:
         }
         result = mt5.order_send(request)
         if result is None:
-            error = mt5.last_error()
-            raise MT5ServiceError("ORDER_SEND_FAILED", f"MT5 order_send failed: {error}", 503)
+            raise MT5ServiceError("ORDER_SEND_FAILED", f"MT5 order_send failed: {mt5.last_error()}", 503)
 
         position_ticket = None
         if getattr(result, "retcode", None) in {10008, 10009, 10010}:
             position_ticket = self._find_position_ticket_after_order(symbol, side, payload["volume"])
 
         from app.utils.mapper import map_order_result
-
         return map_order_result(result, position_ticket=position_ticket)
 
     def close_position(self, position_ticket: int, deviation_points: int) -> dict:
         self.ensure_initialized()
         positions = mt5.positions_get(ticket=position_ticket)
         if not positions:
-            raise MT5ServiceError(
-                "POSITION_NOT_FOUND",
-                f"Unable to locate open position ticket {position_ticket}",
-                404,
-            )
+            raise MT5ServiceError("POSITION_NOT_FOUND", f"Unable to locate open position ticket {position_ticket}", 404)
 
         position = positions[0]
         symbol_info = self.get_symbol_info(position.symbol)
@@ -253,9 +219,7 @@ class MT5Client:
         }
         result = mt5.order_send(request)
         if result is None:
-            error = mt5.last_error()
-            raise MT5ServiceError("ORDER_CLOSE_FAILED", f"MT5 close failed: {error}", 503)
+            raise MT5ServiceError("ORDER_CLOSE_FAILED", f"MT5 close failed: {mt5.last_error()}", 503)
 
         from app.utils.mapper import map_order_result
-
         return map_order_result(result, position_ticket=position_ticket)
