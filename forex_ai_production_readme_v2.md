@@ -1207,7 +1207,7 @@ STORE_MARKET_SNAPSHOTS=true
 
 ### MT5 / Broker / Trading
 ```env
-ALLOWED_SYMBOLS=EURUSD,GBPUSD,USDJPY
+ALLOWED_SYMBOLS=EURUSD,GBPUSD,USDJPY,XAUUSD
 ALLOWED_TIMEFRAMES=M5,M15,H1
 SCAN_INTERVAL_SECONDS=60
 SYNC_POSITIONS_INTERVAL_SECONDS=15
@@ -1341,3 +1341,4 @@ The finished system must satisfy all of the following:
 - extensible toward learned models later
 
 That is the required production direction.
+

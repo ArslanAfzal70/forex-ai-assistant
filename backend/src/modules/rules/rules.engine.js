@@ -1,11 +1,13 @@
 const env = require('../../config/env');
 const runtime = require('../../config/runtime');
+const { resolveStrategyParameters } = require('../../utils/strategyParams');
 const { detectSession, nowUtc } = require('../../utils/time');
 
 const correlationGroups = {
   EURUSD: 'usd_major',
   GBPUSD: 'usd_major',
   USDJPY: 'usd_major',
+  XAUUSD: 'metals',
 };
 
 const pushReject = (target, code, group, detail, numericValue = null, thresholdValue = null) => {
@@ -33,11 +35,12 @@ const getConsecutiveLosses = (closureRows) => {
 
 const determineRejectionStage = (reasons = []) => reasons[0]?.group || null;
 
-const evaluateRules = ({ watchedSymbol, account, symbolInfo, openPositions, closureRows, candidate, riskPlan, dailyTradeCount }) => {
+const evaluateRules = ({ watchedSymbol, account, symbolInfo, openPositions, closureRows, candidate, riskPlan, dailyTradeCount, parameters = {} }) => {
   const hardRejects = [];
   const borderlineFlags = [];
   const currentTime = nowUtc();
   const session = detectSession(currentTime);
+  const strategyParameters = resolveStrategyParameters(parameters);
   const freeMarginPercent = Number(account.equity) > 0 ? (Number(account.free_margin) / Number(account.equity)) * 100 : 0;
   const drawdownPercent = Number(account.balance) > 0 ? ((Number(account.balance) - Number(account.equity)) / Number(account.balance)) * 100 : 0;
   const dailyLossPercent = getDailyRealizedLossPercent(closureRows, Number(account.balance || 0));
@@ -114,14 +117,14 @@ const evaluateRules = ({ watchedSymbol, account, symbolInfo, openPositions, clos
   if (tradeMode === 0 || tradeMode === 3 || (candidate?.side === 'buy' && tradeMode === 2) || (candidate?.side === 'sell' && tradeMode === 1)) {
     pushReject(hardRejects, 'SYMBOL_TRADE_MODE_DISALLOWS_TRADING', 'market_quality', 'Symbol trade mode disallows trading');
   }
-  if (Number(symbolInfo.spread) > env.maxSpreadPoints) {
-    pushReject(hardRejects, 'SPREAD_TOO_HIGH', 'market_quality', 'Spread points exceed maximum', Number(symbolInfo.spread), env.maxSpreadPoints);
+  if (Number(symbolInfo.spread) > strategyParameters.maxSpreadPoints) {
+    pushReject(hardRejects, 'SPREAD_TOO_HIGH', 'market_quality', 'Spread points exceed maximum', Number(symbolInfo.spread), strategyParameters.maxSpreadPoints);
   }
-  if ((candidate?.atrPoints ?? 0) < env.minAtrPoints) {
-    pushReject(hardRejects, 'ATR_TOO_LOW', 'market_quality', 'ATR is below minimum threshold', candidate?.atrPoints ?? 0, env.minAtrPoints);
+  if ((candidate?.atrPoints ?? 0) < strategyParameters.minAtrPoints) {
+    pushReject(hardRejects, 'ATR_TOO_LOW', 'market_quality', 'ATR is below minimum threshold', candidate?.atrPoints ?? 0, strategyParameters.minAtrPoints);
   }
-  if ((candidate?.atrPoints ?? 0) > env.maxAtrPoints) {
-    pushReject(hardRejects, 'ATR_TOO_HIGH', 'market_quality', 'ATR is above maximum threshold', candidate?.atrPoints ?? 0, env.maxAtrPoints);
+  if ((candidate?.atrPoints ?? 0) > strategyParameters.maxAtrPoints) {
+    pushReject(hardRejects, 'ATR_TOO_HIGH', 'market_quality', 'ATR is above maximum threshold', candidate?.atrPoints ?? 0, strategyParameters.maxAtrPoints);
   }
   if (env.orderDeviationPoints <= 0) {
     pushReject(hardRejects, 'INVALID_DEVIATION', 'market_quality', 'Deviation setting is invalid', env.orderDeviationPoints, 1);
@@ -148,11 +151,11 @@ const evaluateRules = ({ watchedSymbol, account, symbolInfo, openPositions, clos
   if (!candidate?.takeProfit) {
     pushReject(hardRejects, 'TAKE_PROFIT_NOT_DERIVED', 'strategy_validation', 'Take profit could not be derived');
   }
-  if ((candidate?.riskRewardRatio ?? 0) < env.minRiskRewardRatio) {
-    pushReject(hardRejects, 'RISK_REWARD_TOO_LOW', 'strategy_validation', 'Planned RR is below minimum', candidate?.riskRewardRatio ?? 0, env.minRiskRewardRatio);
+  if ((candidate?.riskRewardRatio ?? 0) < strategyParameters.minRiskRewardRatio) {
+    pushReject(hardRejects, 'RISK_REWARD_TOO_LOW', 'strategy_validation', 'Planned RR is below minimum', candidate?.riskRewardRatio ?? 0, strategyParameters.minRiskRewardRatio);
   }
-  if ((candidate?.entryDistancePoints ?? 0) > env.maxEntryDistancePoints) {
-    pushReject(hardRejects, 'ENTRY_DISTANCE_TOO_HIGH', 'strategy_validation', 'Entry distance exceeds maximum', candidate?.entryDistancePoints ?? 0, env.maxEntryDistancePoints);
+  if ((candidate?.entryDistancePoints ?? 0) > strategyParameters.maxEntryDistancePoints) {
+    pushReject(hardRejects, 'ENTRY_DISTANCE_TOO_HIGH', 'strategy_validation', 'Entry distance exceeds maximum', candidate?.entryDistancePoints ?? 0, strategyParameters.maxEntryDistancePoints);
   }
   if (candidate?.expiresAt && new Date(candidate.expiresAt) <= currentTime) {
     pushReject(hardRejects, 'SETUP_EXPIRED', 'strategy_validation', 'Setup is already expired');
@@ -160,11 +163,11 @@ const evaluateRules = ({ watchedSymbol, account, symbolInfo, openPositions, clos
   if ((candidate?.stopLossPoints ?? 0) < Number(symbolInfo.trade_stops_level || 0)) {
     pushReject(hardRejects, 'BROKER_STOP_LEVEL_TOO_CLOSE', 'strategy_validation', 'Stop loss is below broker minimum stop level', candidate?.stopLossPoints ?? 0, Number(symbolInfo.trade_stops_level || 0));
   }
-  if ((candidate?.stopLossPoints ?? 0) > env.maxStopLossPoints) {
-    pushReject(hardRejects, 'STOP_LOSS_TOO_WIDE', 'strategy_validation', 'Stop loss exceeds maximum', candidate?.stopLossPoints ?? 0, env.maxStopLossPoints);
+  if ((candidate?.stopLossPoints ?? 0) > strategyParameters.maxStopLossPoints) {
+    pushReject(hardRejects, 'STOP_LOSS_TOO_WIDE', 'strategy_validation', 'Stop loss exceeds maximum', candidate?.stopLossPoints ?? 0, strategyParameters.maxStopLossPoints);
   }
-  if ((candidate?.stopLossPoints ?? 0) < env.minStopLossPoints) {
-    pushReject(hardRejects, 'STOP_LOSS_TOO_TIGHT', 'strategy_validation', 'Stop loss is below minimum', candidate?.stopLossPoints ?? 0, env.minStopLossPoints);
+  if ((candidate?.stopLossPoints ?? 0) < strategyParameters.minStopLossPoints) {
+    pushReject(hardRejects, 'STOP_LOSS_TOO_TIGHT', 'strategy_validation', 'Stop loss is below minimum', candidate?.stopLossPoints ?? 0, strategyParameters.minStopLossPoints);
   }
 
   for (const error of riskPlan?.errors || []) {
@@ -175,13 +178,13 @@ const evaluateRules = ({ watchedSymbol, account, symbolInfo, openPositions, clos
   }
 
   if (hardRejects.length === 0) {
-    if ((candidate?.riskRewardRatio ?? 0) > env.minRiskRewardRatio && (candidate?.riskRewardRatio ?? 0) < env.targetRiskRewardRatio) {
+    if ((candidate?.riskRewardRatio ?? 0) > strategyParameters.minRiskRewardRatio && (candidate?.riskRewardRatio ?? 0) < strategyParameters.targetRiskRewardRatio) {
       borderlineFlags.push('rr_below_ideal');
     }
     if ((candidate?.trendStrengthScore ?? 0) < 60) {
       borderlineFlags.push('weak_trend_strength');
     }
-    if (Number(symbolInfo.spread) >= env.maxSpreadPoints * 0.8) {
+    if (Number(symbolInfo.spread) >= strategyParameters.maxSpreadPoints * 0.8) {
       borderlineFlags.push('spread_near_threshold');
     }
     if (candidate?.confirmationStrength === 'weak') {
@@ -192,7 +195,7 @@ const evaluateRules = ({ watchedSymbol, account, symbolInfo, openPositions, clos
         (candidate?.trendDirection === 'bearish' && candidate?.distanceToSupportPoints !== null && candidate.distanceToSupportPoints < tpRoom)) {
       borderlineFlags.push('nearby_structure_limits_tp');
     }
-    if ((candidate?.atrPoints ?? 0) >= env.maxAtrPoints * 0.85) {
+    if ((candidate?.atrPoints ?? 0) >= strategyParameters.maxAtrPoints * 0.85) {
       borderlineFlags.push('volatility_near_upper_boundary');
     }
   }
@@ -215,6 +218,7 @@ const evaluateRules = ({ watchedSymbol, account, symbolInfo, openPositions, clos
 const evaluateSetupFreshness = ({ setup, symbolInfo }) => {
   const reasons = [];
   const now = nowUtc();
+  const strategyParameters = resolveStrategyParameters(setup.context_json?.parameters || {});
   if (setup.expires_at && new Date(setup.expires_at) <= now) {
     reasons.push({ code: 'SETUP_EXPIRED', message: 'Setup expired by candle age' });
   }
@@ -223,8 +227,8 @@ const evaluateSetupFreshness = ({ setup, symbolInfo }) => {
   const point = Number(symbolInfo.point || 0.00001);
   if (idealZonePrice > 0) {
     const distancePoints = Math.abs(currentEntry - idealZonePrice) / point;
-    if (distancePoints > env.maxEntryDistancePoints) {
-      reasons.push({ code: 'ENTRY_DISTANCE_TOO_HIGH', message: 'Current price moved too far from ideal zone', numericValue: distancePoints, thresholdValue: env.maxEntryDistancePoints });
+    if (distancePoints > strategyParameters.maxEntryDistancePoints) {
+      reasons.push({ code: 'ENTRY_DISTANCE_TOO_HIGH', message: 'Current price moved too far from ideal zone', numericValue: distancePoints, thresholdValue: strategyParameters.maxEntryDistancePoints });
     }
   }
   return {
@@ -270,3 +274,6 @@ module.exports = {
   evaluateSetupFreshness,
   evaluateFinalExecutionGate,
 };
+
+
+

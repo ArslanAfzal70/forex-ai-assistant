@@ -66,6 +66,49 @@ DO UPDATE SET
   is_active = EXCLUDED.is_active,
   promoted_at = EXCLUDED.promoted_at;
 
+INSERT INTO parameter_registry (
+  strategy_id,
+  parameter_set_version,
+  scope_symbol,
+  scope_timeframe,
+  params_json,
+  metrics_json,
+  status,
+  is_active,
+  promoted_at
+)
+SELECT
+  s.id,
+  'tp_params_xau_v1',
+  'XAUUSD',
+  NULL,
+  jsonb_build_object(
+    'min_risk_reward_ratio', 1.5,
+    'target_risk_reward_ratio', 2.0,
+    'max_spread_points', 80,
+    'min_atr_points', 60,
+    'max_atr_points', 4000,
+    'max_entry_distance_points', 80,
+    'min_stop_loss_points', 180,
+    'max_stop_loss_points', 5000,
+    'pullback_zone_buffer_points', 50,
+    'atr_multiplier_for_sl_buffer', 0.25,
+    'setup_expiry_candles', 3
+  ),
+  jsonb_build_object('seeded', true, 'symbol', 'XAUUSD'),
+  'active',
+  TRUE,
+  NOW()
+FROM strategies s
+WHERE s.code = 'trend_pullback_v1'
+ON CONFLICT (parameter_set_version)
+DO UPDATE SET
+  params_json = EXCLUDED.params_json,
+  metrics_json = EXCLUDED.metrics_json,
+  status = EXCLUDED.status,
+  is_active = EXCLUDED.is_active,
+  promoted_at = EXCLUDED.promoted_at;
+
 INSERT INTO watched_symbols (
   symbol,
   timeframe,
@@ -96,7 +139,10 @@ JOIN (
     ('GBPUSD', 'H1', 60, 'usd_major', 'london_newyork'),
     ('USDJPY', 'M5', 70, 'usd_major', 'asia_london'),
     ('USDJPY', 'M15', 80, 'usd_major', 'asia_london'),
-    ('USDJPY', 'H1', 90, 'usd_major', 'asia_london')
+    ('USDJPY', 'H1', 90, 'usd_major', 'asia_london'),
+    ('XAUUSD', 'M5', 100, 'metals', 'london_newyork'),
+    ('XAUUSD', 'M15', 110, 'metals', 'london_newyork'),
+    ('XAUUSD', 'H1', 120, 'metals', 'london_newyork')
 ) AS seed(symbol, timeframe, priority, symbol_group, session_profile) ON TRUE
 WHERE s.code = 'trend_pullback_v1'
 ON CONFLICT (symbol, timeframe, strategy_id)

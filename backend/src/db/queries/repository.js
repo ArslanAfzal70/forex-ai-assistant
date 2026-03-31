@@ -1,6 +1,7 @@
 const { query } = require('../../config/db');
 
 const exec = (client) => client || { query };
+const asJson = (value) => (value === undefined || value === null ? null : JSON.stringify(value));
 
 const getActiveWatchedSymbols = async (client) => {
   const result = await exec(client).query(`
@@ -139,7 +140,7 @@ const insertTradeSetup = async (client, payload) => {
     payload.trendStrengthScore,
     payload.confirmationType,
     payload.setupReason,
-    payload.contextJson,
+    asJson(payload.contextJson),
     payload.aiCalled,
     payload.detectedAt,
     payload.expiresAt,
@@ -202,7 +203,7 @@ const updateTradeSetup = async (client, setupId, patch) => {
     patch.trendStrengthScore ?? null,
     patch.confirmationType ?? null,
     patch.setupReason ?? null,
-    patch.contextJson === undefined ? current.context_json : patch.contextJson,
+    asJson(patch.contextJson === undefined ? current.context_json : patch.contextJson),
     typeof patch.aiCalled === 'boolean' ? patch.aiCalled : null,
     patch.expiresAt ?? null,
   ]);
@@ -410,11 +411,11 @@ const upsertMarketSnapshot = async (client, payload) => {
     payload.bid,
     payload.ask,
     payload.spreadPoints,
-    payload.candlesJson,
-    payload.indicatorsJson,
-    payload.structureJson,
-    payload.symbolInfoJson,
-    payload.accountStateJson,
+    asJson(payload.candlesJson),
+    asJson(payload.indicatorsJson),
+    asJson(payload.structureJson),
+    asJson(payload.symbolInfoJson),
+    asJson(payload.accountStateJson),
   ]);
   return result.rows[0];
 };
@@ -458,8 +459,8 @@ const insertAiDecisionLog = async (client, payload) => {
     payload.setupId,
     payload.modelName,
     payload.promptVersion,
-    payload.inputJson,
-    payload.outputJson,
+    asJson(payload.inputJson),
+    asJson(payload.outputJson),
     payload.decisionReview,
     payload.confidenceScore,
     payload.quality,
@@ -523,9 +524,9 @@ const insertTradeOrder = async (client, payload) => {
     payload.requestedTakeProfit,
     payload.deviationPoints,
     payload.magicNumber,
-    payload.requestPayloadJson,
-    payload.brokerResponseJson ?? null,
-    payload.historyOrderJson ?? null,
+    asJson(payload.requestPayloadJson),
+    asJson(payload.brokerResponseJson),
+    asJson(payload.historyOrderJson),
     payload.mt5OrderTicket ?? null,
     payload.orderStatus,
     payload.historyState ?? null,
@@ -557,8 +558,8 @@ const updateTradeOrder = async (client, orderId, payload) => {
     RETURNING *
   `, [
     orderId,
-    payload.brokerResponseJson ?? null,
-    payload.historyOrderJson ?? null,
+    asJson(payload.brokerResponseJson),
+    asJson(payload.historyOrderJson),
     payload.mt5OrderTicket ?? null,
     payload.orderStatus ?? null,
     payload.historyState ?? null,
@@ -645,7 +646,7 @@ const upsertTradePosition = async (client, payload) => {
     payload.currentProfit,
     payload.openedAt,
     payload.positionStatus,
-    payload.rawPositionJson,
+    asJson(payload.rawPositionJson),
   ]);
   return result.rows[0];
 };
@@ -737,7 +738,7 @@ const insertTradeClosure = async (client, payload) => {
     payload.realizedRiskReward,
     payload.feesAmount,
     payload.closedAt,
-    payload.rawClosureJson,
+    asJson(payload.rawClosureJson),
   ]);
   return result.rows[0];
 };
@@ -807,7 +808,7 @@ const upsertTradeOutcomeFeatures = async (client, payload) => {
     payload.volatilityAtClose,
     payload.exitEfficiencyScore,
     payload.pathQualityLabel,
-    payload.closurePathJson,
+    asJson(payload.closurePathJson),
   ]);
   return result.rows[0];
 };
@@ -881,7 +882,7 @@ const insertSystemLog = async (client, payload) => {
       created_at
     ) VALUES ($1,$2,$3,$4,NOW())
     RETURNING *
-  `, [payload.serviceName, payload.level, payload.message, payload.metadataJson]);
+  `, [payload.serviceName, payload.level, payload.message, asJson(payload.metadataJson)]);
   return result.rows[0];
 };
 
@@ -907,7 +908,7 @@ const createLearningRun = async (client, payload) => {
     payload.candidateVersion ?? null,
     payload.baselineVersion ?? null,
     payload.status,
-    payload.metricsJson ?? null,
+    asJson(payload.metricsJson),
     payload.notes ?? null,
     payload.completedAt ?? null,
   ]);
@@ -923,7 +924,7 @@ const completeLearningRun = async (client, runId, patch) => {
         completed_at = COALESCE($5, NOW())
     WHERE id = $1
     RETURNING *
-  `, [runId, patch.status, patch.metricsJson ?? null, patch.notes ?? null, patch.completedAt ?? null]);
+  `, [runId, patch.status, asJson(patch.metricsJson), patch.notes ?? null, patch.completedAt ?? null]);
   return result.rows[0] || null;
 };
 
@@ -972,7 +973,7 @@ const insertModelRegistry = async (client, payload) => {
     payload.trainingDatasetVersion,
     payload.featureSchemaVersion,
     payload.status,
-    payload.metricsJson ?? null,
+    asJson(payload.metricsJson),
     payload.artifactPath,
     payload.isActive ?? false,
     payload.promotedAt ?? null,
@@ -993,7 +994,7 @@ const updateModelRegistry = async (client, modelVersion, patch) => {
   `, [
     modelVersion,
     patch.status ?? null,
-    patch.metricsJson ?? null,
+    asJson(patch.metricsJson),
     patch.artifactPath ?? null,
     typeof patch.isActive === 'boolean' ? patch.isActive : null,
     patch.promotedAt ?? null,
@@ -1069,8 +1070,8 @@ const insertParameterRegistry = async (client, payload) => {
     payload.parameterSetVersion,
     payload.scopeSymbol ?? null,
     payload.scopeTimeframe ?? null,
-    payload.paramsJson,
-    payload.metricsJson ?? null,
+    asJson(payload.paramsJson),
+    asJson(payload.metricsJson),
     payload.status,
     payload.isActive ?? false,
     payload.promotedAt ?? null,
@@ -1090,7 +1091,7 @@ const updateParameterRegistry = async (client, parameterSetVersion, patch) => {
   `, [
     parameterSetVersion,
     patch.status ?? null,
-    patch.metricsJson ?? null,
+    asJson(patch.metricsJson),
     typeof patch.isActive === 'boolean' ? patch.isActive : null,
     patch.promotedAt ?? null,
   ]);
@@ -1181,3 +1182,5 @@ module.exports = {
   setStrategyActiveParameterSetVersion,
   getViewRows,
 };
+
+

@@ -13,6 +13,16 @@ def _record_to_dict(record) -> dict:
         return {}
     if hasattr(record, "_asdict"):
         return record._asdict()
+
+    dtype = getattr(record, "dtype", None)
+    names = getattr(dtype, "names", None)
+    if names:
+        normalized = {}
+        for name in names:
+            value = record[name]
+            normalized[name] = value.item() if hasattr(value, "item") else value
+        return normalized
+
     return dict(record)
 
 
@@ -79,14 +89,15 @@ def map_symbol(info) -> dict:
     }
 
 
-def map_candle(rate: dict, digits: int | None = None) -> dict:
+def map_candle(rate, digits: int | None = None) -> dict:
+    raw = _record_to_dict(rate)
     return {
-        "time": _utc_iso(rate.get("time")),
-        "open": normalize_price(rate.get("open"), digits),
-        "high": normalize_price(rate.get("high"), digits),
-        "low": normalize_price(rate.get("low"), digits),
-        "close": normalize_price(rate.get("close"), digits),
-        "tick_volume": int(rate.get("tick_volume", 0)),
+        "time": _utc_iso(raw.get("time")),
+        "open": normalize_price(raw.get("open"), digits),
+        "high": normalize_price(raw.get("high"), digits),
+        "low": normalize_price(raw.get("low"), digits),
+        "close": normalize_price(raw.get("close"), digits),
+        "tick_volume": int(raw.get("tick_volume", 0)),
     }
 
 
@@ -156,3 +167,6 @@ def map_order_result(result, position_ticket: int | None = None) -> dict:
         "message": raw.get("comment") or "Request processed",
         "raw": raw,
     }
+
+
+

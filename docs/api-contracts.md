@@ -5,10 +5,10 @@
 - `GET /health`
 - `GET /account`
 - `GET /symbols/{symbol}`
-- `GET /market/candles?symbol=EURUSD&timeframe=M15&count=300`
-- `GET /market/candles?symbol=EURUSD&timeframe=M15&from=...&to=...`
+- `GET /market/candles?symbol=XAUUSD&timeframe=M15&count=300`
+- `GET /market/candles?symbol=XAUUSD&timeframe=M15&from=...&to=...`
 - `GET /positions`
-- `GET /positions?symbol=EURUSD`
+- `GET /positions?symbol=XAUUSD`
 - `GET /history/orders?from=...&to=...`
 - `GET /history/deals?from=...&to=...`
 - `POST /orders/market`
@@ -48,3 +48,4 @@ Errors return normalized JSON:
 - `GET /api/analytics/equity-curve`
 - `GET /api/analytics/drawdown-curve`
 - `GET /api/analytics/symbol-session`
+

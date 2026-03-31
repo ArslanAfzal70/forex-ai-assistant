@@ -13,12 +13,13 @@ const { getStrategy } = require('../strategies');
 const { buildSetupFeatures } = require('../learning/featureBuilder');
 const { decisionSources, serviceNames, setupStatuses } = require('../../utils/enums');
 const { nowUtc, startOfUtcDay, endOfUtcDay } = require('../../utils/time');
+const { resolveStrategyParameters } = require('../../utils/strategyParams');
 const { AppError } = require('../../utils/errors');
 
 const buildRejectedFingerprint = (watchedSymbol, status) => `${watchedSymbol.strategy_code}|${watchedSymbol.symbol}|${watchedSymbol.timeframe}|${status}|${nowUtc().toISOString()}`;
 const mergeContext = (current, patch) => ({ ...(current || {}), ...(patch || {}) });
 
-const buildSetupInsertPayload = ({ watchedSymbol, candidate, ruleEvaluation, riskPlan }) => ({
+const buildSetupInsertPayload = ({ watchedSymbol, candidate, ruleEvaluation, riskPlan, parameterSetVersion, strategyParameters }) => ({
   strategyId: watchedSymbol.strategy_id,
   symbol: watchedSymbol.symbol,
   timeframe: watchedSymbol.timeframe,
@@ -29,7 +30,7 @@ const buildSetupInsertPayload = ({ watchedSymbol, candidate, ruleEvaluation, ris
   borderline: ruleEvaluation.status === 'borderline',
   decisionSource: decisionSources.RULES,
   rulesVersion: watchedSymbol.active_rules_version || env.activeRulesVersion,
-  parameterSetVersion: watchedSymbol.active_parameter_set_version || env.activeParameterSetVersion,
+  parameterSetVersion: parameterSetVersion || watchedSymbol.active_parameter_set_version || env.activeParameterSetVersion,
   modelVersion: watchedSymbol.active_model_version || env.activeModelVersion,
   featureSchemaVersion: env.featureSchemaVersion,
   entryPrice: candidate.entryPrice ?? null,
@@ -48,6 +49,7 @@ const buildSetupInsertPayload = ({ watchedSymbol, candidate, ruleEvaluation, ris
     ruleEvaluation,
     riskPlan,
     borderlineFlags: ruleEvaluation.borderlineFlags,
+    parameters: strategyParameters,
   },
   aiCalled: false,
   detectedAt: nowUtc().toISOString(),
@@ -74,8 +76,8 @@ const buildAiPayload = (setupRow, candidate, ruleEvaluation) => ({
   notes: candidate.notes,
 });
 
-const persistSetupAudit = async ({ watchedSymbol, candidate, ruleEvaluation, riskPlan, marketState }) => db.withTransaction(async (client) => {
-  const setupRow = await repository.insertTradeSetup(client, buildSetupInsertPayload({ watchedSymbol, candidate, ruleEvaluation, riskPlan }));
+const persistSetupAudit = async ({ watchedSymbol, candidate, ruleEvaluation, riskPlan, marketState, parameterSetVersion, strategyParameters }) => db.withTransaction(async (client) => {
+  const setupRow = await repository.insertTradeSetup(client, buildSetupInsertPayload({ watchedSymbol, candidate, ruleEvaluation, riskPlan, parameterSetVersion, strategyParameters }));
   const featurePayload = buildSetupFeatures({
     candidate,
     ruleEvaluation,
@@ -83,9 +85,9 @@ const persistSetupAudit = async ({ watchedSymbol, candidate, ruleEvaluation, ris
       symbolInfo: marketState.symbolInfo,
       account: marketState.account,
       config: {
-        maxAtrPoints: env.maxAtrPoints,
-        minAtrPoints: env.minAtrPoints,
-        maxSpreadPoints: env.maxSpreadPoints,
+        maxAtrPoints: strategyParameters.maxAtrPoints,
+        minAtrPoints: strategyParameters.minAtrPoints,
+        maxSpreadPoints: strategyParameters.maxSpreadPoints,
       },
     },
   });
@@ -163,18 +165,19 @@ const scanSingleMarket = async (watchedSymbol) => {
   ]);
 
   const parameterSet = await repository.getApplicableParameterSet(null, watchedSymbol.strategy_id, watchedSymbol.symbol, watchedSymbol.timeframe);
+  const strategyParameters = resolveStrategyParameters(parameterSet?.params_json || {});
   const candidate = strategy({
     symbol: watchedSymbol.symbol,
     timeframe: watchedSymbol.timeframe,
     candles: candlesResponse.candles,
     symbolInfo,
-    parameters: parameterSet?.params_json || {},
+    parameters: strategyParameters,
   });
   candidate.spreadPoints = Number(symbolInfo.spread || 0);
 
   const riskPlan = candidate.valid ? riskService.calculateRiskPlan({ account, symbolInfo, candidate, dailyTradeCount }) : { valid: false, errors: [] };
-  const ruleEvaluation = evaluateRules({ watchedSymbol, account, symbolInfo, openPositions, closureRows, candidate, riskPlan, dailyTradeCount });
-  const setupRow = await persistSetupAudit({ watchedSymbol, candidate, ruleEvaluation, riskPlan, marketState: { symbolInfo, account, candles: candlesResponse.candles } });
+  const ruleEvaluation = evaluateRules({ watchedSymbol, account, symbolInfo, openPositions, closureRows, candidate, riskPlan, dailyTradeCount, parameters: strategyParameters });
+  const setupRow = await persistSetupAudit({ watchedSymbol, candidate, ruleEvaluation, riskPlan, marketState: { symbolInfo, account, candles: candlesResponse.candles }, parameterSetVersion: parameterSet?.parameter_set_version, strategyParameters });
 
   if (ruleEvaluation.status === setupStatuses.REJECTED) {
     await maybeSendRiskWarning(watchedSymbol, ruleEvaluation);
@@ -238,4 +241,7 @@ const scanMarkets = async () => {
 };
 
 module.exports = { scanMarkets, scanSingleMarket, expireActionableSetups };
+
+
+
 

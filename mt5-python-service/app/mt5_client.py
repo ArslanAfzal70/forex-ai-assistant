@@ -103,7 +103,7 @@ class MT5Client:
         rates = mt5.copy_rates_from_pos(normalized_symbol, timeframe_to_mt5(normalized_timeframe), 0, count)
         if rates is None:
             raise MT5ServiceError("CANDLES_FETCH_FAILED", f"Unable to fetch candles: {mt5.last_error()}", 503)
-        return [dict(item) for item in rates]
+        return list(rates)
 
     def get_candles_range(self, symbol: str, timeframe: str, date_from: datetime, date_to: datetime) -> list[dict]:
         self.ensure_initialized()
@@ -115,7 +115,7 @@ class MT5Client:
         rates = mt5.copy_rates_range(normalized_symbol, timeframe_to_mt5(normalized_timeframe), date_from, date_to)
         if rates is None:
             raise MT5ServiceError("CANDLES_RANGE_FETCH_FAILED", f"Unable to fetch candle range: {mt5.last_error()}", 503)
-        return [dict(item) for item in rates]
+        return list(rates)
 
     def get_positions(self, symbol: str | None = None) -> list:
         self.ensure_initialized()
@@ -223,3 +223,4 @@ class MT5Client:
 
         from app.utils.mapper import map_order_result
         return map_order_result(result, position_ticket=position_ticket)
+

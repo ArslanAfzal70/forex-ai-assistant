@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     mt5_enable_auto_reconnect: bool = Field(default=True, alias="MT5_ENABLE_AUTO_RECONNECT")
     mt5_shutdown_on_exit: bool = Field(default=True, alias="MT5_SHUTDOWN_ON_EXIT")
 
-    mt5_allowed_symbols: str = Field(default="EURUSD,GBPUSD,USDJPY", alias="MT5_ALLOWED_SYMBOLS")
+    mt5_allowed_symbols: str = Field(default="EURUSD,GBPUSD,USDJPY,XAUUSD", alias="MT5_ALLOWED_SYMBOLS")
     mt5_allowed_timeframes: str = Field(default="M5,M15,H1", alias="MT5_ALLOWED_TIMEFRAMES")
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore", case_sensitive=False)
@@ -34,3 +34,4 @@ class Settings(BaseSettings):
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
+

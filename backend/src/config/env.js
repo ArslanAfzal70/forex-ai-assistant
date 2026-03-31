@@ -86,7 +86,7 @@ const env = {
   optimizeParametersEnabled: parseBoolean(process.env.OPTIMIZE_PARAMETERS_ENABLED, true),
   optimizeParametersIntervalSeconds: parseNumber(process.env.OPTIMIZE_PARAMETERS_INTERVAL_SECONDS, 604800),
 
-  allowedSymbols: parseList(process.env.ALLOWED_SYMBOLS, ['EURUSD', 'GBPUSD', 'USDJPY']).map((item) => item.toUpperCase()),
+  allowedSymbols: parseList(process.env.ALLOWED_SYMBOLS, ['EURUSD', 'GBPUSD', 'USDJPY', 'XAUUSD']).map((item) => item.toUpperCase()),
   allowedTimeframes: parseList(process.env.ALLOWED_TIMEFRAMES, ['M5', 'M15', 'H1']).map((item) => item.toUpperCase()),
   allowedSessions: parseList(process.env.ALLOWED_SESSIONS, ['london', 'newyork']).map((item) => item.toLowerCase()),
   blockedHoursUtc: parseList(process.env.BLOCKED_HOURS_UTC, ['21', '22', '23', '0', '1'])
@@ -134,3 +134,4 @@ const env = {
 };
 
 module.exports = env;
+

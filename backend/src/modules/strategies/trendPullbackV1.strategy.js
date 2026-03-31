@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const env = require('../../config/env');
+const { resolveStrategyParameters } = require('../../utils/strategyParams');
 const { detectSession, timeframeSeconds } = require('../../utils/time');
 const {
   atr,
@@ -59,11 +60,12 @@ const getConfirmation = (trendDirection, previous, latest) => {
   return null;
 };
 
-const analyzeTrendPullbackV1 = ({ symbol, timeframe, candles, symbolInfo }) => {
+const analyzeTrendPullbackV1 = ({ symbol, timeframe, candles, symbolInfo, parameters = {} }) => {
   const rejections = [];
   const allCandles = toNumericCandles(candles);
   const digits = Number(symbolInfo.digits || 5);
   const point = Number(symbolInfo.point || 0.00001);
+  const strategyParameters = resolveStrategyParameters(parameters);
 
   if (allCandles.length < 251) {
     rejections.push({ code: 'INSUFFICIENT_CANDLES', group: 'symbol_config', detail: 'Candle count fetched is below minimum required', numericValue: allCandles.length, thresholdValue: 251 });
@@ -111,7 +113,7 @@ const analyzeTrendPullbackV1 = ({ symbol, timeframe, candles, symbolInfo }) => {
     return { valid: false, rejections, candleCount: allCandles.length };
   }
 
-  const bufferPrice = fromPoints(env.pullbackZoneBufferPoints, point);
+  const bufferPrice = fromPoints(strategyParameters.pullbackZoneBufferPoints, point);
   const bullishEmaTouch = Math.min(Math.abs(latest.low - ema20), Math.abs(latest.close - ema20)) <= bufferPrice;
   const bearishEmaTouch = Math.min(Math.abs(latest.high - ema20), Math.abs(latest.close - ema20)) <= bufferPrice;
   const bullishStructureTouch = Math.min(Math.abs(latest.low - latestSwingLow.low), Math.abs(latest.close - latestSwingLow.low)) <= bufferPrice;
@@ -133,11 +135,11 @@ const analyzeTrendPullbackV1 = ({ symbol, timeframe, candles, symbolInfo }) => {
   const side = trendDirection === 'bullish' ? 'buy' : 'sell';
   const entryPrice = side === 'buy' ? Number(symbolInfo.ask) : Number(symbolInfo.bid);
   const baseStop = trendDirection === 'bullish' ? Math.min(latest.low, latestSwingLow.low) : Math.max(latest.high, latestSwingHigh.high);
-  const atrBuffer = Number(atrValue || 0) * env.atrMultiplierForSlBuffer;
+  const atrBuffer = Number(atrValue || 0) * strategyParameters.atrMultiplierForSlBuffer;
   const stopLoss = roundTo(trendDirection === 'bullish' ? baseStop - atrBuffer : baseStop + atrBuffer, digits);
   const stopLossDistance = Math.abs(entryPrice - stopLoss);
   const stopLossPoints = toPoints(stopLossDistance, point);
-  const rrTarget = Math.max(env.minRiskRewardRatio, env.targetRiskRewardRatio);
+  const rrTarget = Math.max(strategyParameters.minRiskRewardRatio, strategyParameters.targetRiskRewardRatio);
   const takeProfit = roundTo(
     trendDirection === 'bullish' ? entryPrice + (stopLossDistance * rrTarget) : entryPrice - (stopLossDistance * rrTarget),
     digits,
@@ -209,7 +211,7 @@ const analyzeTrendPullbackV1 = ({ symbol, timeframe, candles, symbolInfo }) => {
     entryDistancePoints,
     pullbackDepthPoints,
     idealZonePrice: roundTo(idealZonePrice, digits),
-    expiresAt: new Date(latestCompletedTime.getTime() + (env.setupExpiryCandles * timeframeSeconds(timeframe) * 1000)).toISOString(),
+    expiresAt: new Date(latestCompletedTime.getTime() + (strategyParameters.setupExpiryCandles * timeframeSeconds(timeframe) * 1000)).toISOString(),
     setupReason: `${trendDirection} trend, pullback into ${touchesEma ? 'EMA20' : 'structure'}, ${confirmation.type}`,
     notes: trendDirection === 'bullish' ? 'Pullback into EMA20 and prior demand zone' : 'Pullback into EMA20 and prior supply zone',
     setupFingerprint: buildFingerprint([
@@ -250,6 +252,7 @@ const analyzeTrendPullbackV1 = ({ symbol, timeframe, candles, symbolInfo }) => {
       strategy: {
         usedClosedCandle: true,
       },
+      parameters: strategyParameters,
     },
   };
 };
@@ -257,3 +260,6 @@ const analyzeTrendPullbackV1 = ({ symbol, timeframe, candles, symbolInfo }) => {
 module.exports = {
   analyzeTrendPullbackV1,
 };
+
+
+
