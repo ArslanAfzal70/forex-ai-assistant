@@ -63,6 +63,8 @@ const evaluateRules = ({ watchedSymbol, account, symbolInfo, openPositions, clos
   const tradeMode = Number(symbolInfo.trade_mode);
   const hardEntryDistanceLimit = strategyParameters.maxEntryDistancePoints * strategyParameters.entryDistanceBorderlineMultiplier;
   const candidateAtrPoints = Number.isFinite(Number(candidate?.atrPoints)) ? Number(candidate.atrPoints) : null;
+  const candidateEffectiveRiskReward = Number.isFinite(Number(candidate?.effectiveRiskRewardRatio)) ? Number(candidate.effectiveRiskRewardRatio) : Number(candidate?.riskRewardRatio || 0);
+  const rrAllowsBorderline = candidate?.rrQualification === 'near_minimum' || Boolean(candidate?.minimumRiskRewardPlausible);
 
   if (!env.allowedSymbols.includes(watchedSymbol.symbol)) {
     pushUniqueReason(hardRejects, hardRejectCodes, 'SYMBOL_NOT_ALLOWED', 'symbol_config', 'Symbol is not in ALLOWED_SYMBOLS');
@@ -161,8 +163,8 @@ const evaluateRules = ({ watchedSymbol, account, symbolInfo, openPositions, clos
     if (!candidate.takeProfit) {
       pushUniqueReason(hardRejects, hardRejectCodes, 'TAKE_PROFIT_NOT_DERIVED', 'strategy_validation', 'Take profit could not be derived');
     }
-    if ((candidate.effectiveRiskRewardRatio ?? candidate.riskRewardRatio ?? 0) < strategyParameters.minRiskRewardRatio) {
-      pushUniqueReason(hardRejects, hardRejectCodes, 'RR_BELOW_MINIMUM', 'strategy_validation', 'Effective RR is below the minimum threshold', candidate.effectiveRiskRewardRatio ?? candidate.riskRewardRatio ?? 0, strategyParameters.minRiskRewardRatio);
+    if (candidateEffectiveRiskReward < strategyParameters.minRiskRewardRatio && !rrAllowsBorderline) {
+      pushUniqueReason(hardRejects, hardRejectCodes, 'RR_BELOW_MINIMUM', 'strategy_validation', 'Effective RR is below the minimum threshold', candidateEffectiveRiskReward, strategyParameters.minRiskRewardRatio);
     }
     if ((candidate.entryDistancePoints ?? 0) > hardEntryDistanceLimit) {
       pushUniqueReason(hardRejects, hardRejectCodes, 'ENTRY_TOO_FAR', 'strategy_validation', 'Entry distance is clearly too far from the ideal zone', candidate.entryDistancePoints ?? 0, hardEntryDistanceLimit);
@@ -204,8 +206,11 @@ const evaluateRules = ({ watchedSymbol, account, symbolInfo, openPositions, clos
     if ((candidate.entryDistancePoints ?? 0) > strategyParameters.maxEntryDistancePoints && (candidate.entryDistancePoints ?? 0) <= hardEntryDistanceLimit) {
       pushUniqueReason(borderlineFlags, borderlineCodes, 'ENTRY_STRETCHED', 'strategy_validation', 'Entry is modestly stretched from the ideal zone', candidate.entryDistancePoints ?? 0, strategyParameters.maxEntryDistancePoints);
     }
-    if ((candidate.effectiveRiskRewardRatio ?? candidate.riskRewardRatio ?? 0) < strategyParameters.targetRiskRewardRatio) {
-      pushUniqueReason(borderlineFlags, borderlineCodes, 'RR_BELOW_TARGET', 'strategy_validation', 'Effective RR remains above minimum but below the ideal target', candidate.effectiveRiskRewardRatio ?? candidate.riskRewardRatio ?? 0, strategyParameters.targetRiskRewardRatio);
+    if (candidateEffectiveRiskReward < strategyParameters.minRiskRewardRatio && rrAllowsBorderline) {
+      pushUniqueReason(borderlineFlags, borderlineCodes, 'RR_NEAR_MINIMUM', 'strategy_validation', 'Effective RR is below the nominal minimum but remains plausible after filtering noisy opposing structure', candidateEffectiveRiskReward, strategyParameters.minRiskRewardRatio);
+    }
+    if (candidateEffectiveRiskReward < strategyParameters.targetRiskRewardRatio) {
+      pushUniqueReason(borderlineFlags, borderlineCodes, 'RR_BELOW_TARGET', 'strategy_validation', 'Effective RR remains above minimum or plausible soft minimum but below the ideal target', candidateEffectiveRiskReward, strategyParameters.targetRiskRewardRatio);
     }
     if (candidate.nearbyStructureLimitsTp) {
       pushUniqueReason(borderlineFlags, borderlineCodes, 'NEARBY_STRUCTURE_LIMITS_TP', 'strategy_validation', 'Nearby opposing structure compresses the available TP room', candidate.effectiveTpRoomPoints ?? null, candidate.takeProfitPoints ?? null);
@@ -312,4 +317,5 @@ module.exports = {
   evaluateSetupFreshness,
   evaluateFinalExecutionGate,
 };
+
 

@@ -25,8 +25,14 @@ const resolveStrategyParameters = (parameters = {}) => ({
   trendStrengthStrongThreshold: toNumber(parameters.trendStrengthStrongThreshold ?? parameters.trend_strength_strong_threshold, env.trendStrengthStrongThreshold),
   entryDistanceBorderlineMultiplier: toNumber(parameters.entryDistanceBorderlineMultiplier ?? parameters.entry_distance_borderline_multiplier, env.entryDistanceBorderlineMultiplier),
   swingNoiseFilterPoints: toNumber(parameters.swingNoiseFilterPoints ?? parameters.swing_noise_filter_points, env.swingNoiseFilterPoints),
+  trendBiasSecondaryMultiplier: toNumber(parameters.trendBiasSecondaryMultiplier ?? parameters.trend_bias_secondary_multiplier, env.trendBiasSecondaryMultiplier),
+  pullbackZoneProximityMultiplier: toNumber(parameters.pullbackZoneProximityMultiplier ?? parameters.pullback_zone_proximity_multiplier, env.pullbackZoneProximityMultiplier),
+  pullbackShallowBufferMultiplier: toNumber(parameters.pullbackShallowBufferMultiplier ?? parameters.pullback_shallow_buffer_multiplier, env.pullbackShallowBufferMultiplier),
+  pullbackShallowTrendThreshold: toNumber(parameters.pullbackShallowTrendThreshold ?? parameters.pullback_shallow_trend_threshold, env.pullbackShallowTrendThreshold),
+  rrMinimumSoftBufferRatio: toNumber(parameters.rrMinimumSoftBufferRatio ?? parameters.rr_minimum_soft_buffer_ratio, env.rrMinimumSoftBufferRatio),
 });
 
 module.exports = {
   resolveStrategyParameters,
 };
+

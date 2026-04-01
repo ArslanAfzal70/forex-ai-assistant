@@ -169,10 +169,18 @@ const buildStepRecord = ({ eventTime, watchedSymbol, ruleEvaluation, candidate, 
     distanceToSupportPoints: candidate.distanceToSupportPoints ?? null,
     distanceToResistancePoints: candidate.distanceToResistancePoints ?? null,
     effectiveTpRoomPoints: candidate.effectiveTpRoomPoints ?? null,
+    trendBiasQuality: candidate.trendBiasQuality ?? null,
+    pullbackQuality: candidate.pullbackQuality ?? null,
+    rrQualification: candidate.rrQualification ?? null,
+    minimumRiskRewardPlausible: candidate.minimumRiskRewardPlausible ?? null,
+    entryDistanceGrade: candidate.entryDistanceGrade ?? null,
   },
   trendInfo: candidate.contextJson?.structure || null,
   confirmationInfo: candidate.contextJson?.confirmation || null,
   pullbackInfo: candidate.contextJson?.pullback || null,
+  pricingInfo: candidate.contextJson?.pricing || null,
+  qualityInfo: candidate.contextJson?.quality || null,
+  debugInfo: candidate.contextJson?.debug || null,
   riskPlanSummary: riskPlan,
   freshness,
   executionGate: finalGate,
@@ -384,4 +392,6 @@ const runReplayEngine = async ({ markets, config }) => {
 module.exports = {
   runReplayEngine,
 };
+
+
 

@@ -1,29 +1,54 @@
-const fs = require('fs/promises');
+const fs = require('fs');
+const fsp = require('fs/promises');
 const path = require('path');
 
 const ensureDir = async (targetPath) => {
-  await fs.mkdir(targetPath, { recursive: true });
+  await fsp.mkdir(targetPath, { recursive: true });
   return targetPath;
+};
+
+const resetArtifactsRoot = async (artifactsRoot) => {
+  await fsp.rm(artifactsRoot, { recursive: true, force: true });
+  await ensureDir(artifactsRoot);
+  return artifactsRoot;
 };
 
 const writeJson = async (targetPath, payload) => {
   await ensureDir(path.dirname(targetPath));
-  await fs.writeFile(targetPath, JSON.stringify(payload, null, 2));
+  await fsp.writeFile(targetPath, JSON.stringify(payload, null, 2));
   return targetPath;
 };
 
-const buildDefaultPaths = (runDir) => ({
-  summaryPath: path.resolve(runDir, 'summary.json'),
-  setupsPath: path.resolve(runDir, 'setups.json'),
-  tradesPath: path.resolve(runDir, 'trades.json'),
+const writeJsonArray = async (targetPath, items) => {
+  await ensureDir(path.dirname(targetPath));
+  await new Promise((resolve, reject) => {
+    const stream = fs.createWriteStream(targetPath, { encoding: 'utf8' });
+    stream.on('error', reject);
+    stream.on('finish', resolve);
+    stream.write('[\n');
+    items.forEach((item, index) => {
+      const prefix = index === 0 ? '' : ',\n';
+      stream.write(prefix);
+      stream.write(JSON.stringify(item, null, 2));
+    });
+    stream.write('\n]\n');
+    stream.end();
+  });
+  return targetPath;
+};
+
+const buildDefaultPaths = (artifactsRoot) => ({
+  summaryPath: path.resolve(artifactsRoot, 'summary.json'),
+  setupsPath: path.resolve(artifactsRoot, 'setups.json'),
+  tradesPath: path.resolve(artifactsRoot, 'trades.json'),
 });
 
-const buildVerbosePaths = (runDir) => ({
-  runManifestPath: path.resolve(runDir, 'run_manifest.json'),
-  configSnapshotPath: path.resolve(runDir, 'config_snapshot.json'),
-  metricsPath: path.resolve(runDir, 'metrics.json'),
-  rejectionBreakdownPath: path.resolve(runDir, 'rejection_breakdown.json'),
-  borderlineBreakdownPath: path.resolve(runDir, 'borderline_breakdown.json'),
+const buildVerbosePaths = (artifactsRoot) => ({
+  runManifestPath: path.resolve(artifactsRoot, 'run_manifest.json'),
+  configSnapshotPath: path.resolve(artifactsRoot, 'config_snapshot.json'),
+  metricsPath: path.resolve(artifactsRoot, 'metrics.json'),
+  rejectionBreakdownPath: path.resolve(artifactsRoot, 'rejection_breakdown.json'),
+  borderlineBreakdownPath: path.resolve(artifactsRoot, 'borderline_breakdown.json'),
 });
 
 const writeBacktestArtifacts = async ({
@@ -39,23 +64,21 @@ const writeBacktestArtifacts = async ({
   rejectionBreakdown,
   borderlineBreakdown,
 }) => {
-  const runsDir = await ensureDir(path.resolve(artifactsRoot, 'runs'));
-  await ensureDir(path.resolve(artifactsRoot, 'comparisons'));
+  await resetArtifactsRoot(artifactsRoot);
 
-  const runDir = await ensureDir(path.resolve(runsDir, runId));
-  const defaultPaths = buildDefaultPaths(runDir);
+  const defaultPaths = buildDefaultPaths(artifactsRoot);
 
   await Promise.all([
     writeJson(defaultPaths.summaryPath, summary),
-    writeJson(defaultPaths.setupsPath, setups),
-    writeJson(defaultPaths.tradesPath, trades),
+    writeJsonArray(defaultPaths.setupsPath, setups),
+    writeJsonArray(defaultPaths.tradesPath, trades),
   ]);
 
   let verbosePaths = {};
   let manifestWithPaths = null;
 
   if (verboseOutput) {
-    verbosePaths = buildVerbosePaths(runDir);
+    verbosePaths = buildVerbosePaths(artifactsRoot);
     manifestWithPaths = {
       ...manifest,
       artifacts: {
@@ -74,12 +97,13 @@ const writeBacktestArtifacts = async ({
   }
 
   return {
-    runDir,
+    runDir: artifactsRoot,
     paths: {
       ...defaultPaths,
       ...verbosePaths,
     },
     manifest: manifestWithPaths,
+    runId,
   };
 };
 

@@ -60,16 +60,15 @@ Backtest artifacts are saved under:
 ```text
 training-artifacts/
   backtests/
-    runs/
-      <run-id>/
-        summary.json
-        setups.json
-        trades.json
-    comparisons/
+    summary.json
+    setups.json
+    trades.json
 ```
 
-Default output is compact.
-Each run writes only:
+Every new backtest run clears the previous backtest JSON artifacts first.
+The directory always contains only the latest run by default.
+
+Default output writes only:
 - `summary.json`
 - `setups.json`
 - `trades.json`
@@ -92,12 +91,14 @@ Verbose output is controlled by:
 
 Default behavior:
 - `false`: compact three-file output only
-- `true`: additionally writes split helper files in the same run folder:
+- `true`: additionally writes split helper files in the same `training-artifacts/backtests` folder:
   - `run_manifest.json`
   - `config_snapshot.json`
   - `metrics.json`
   - `rejection_breakdown.json`
   - `borderline_breakdown.json`
+
+Verbose output still replaces the previous verbose files on each new run.
 
 ## Run Examples
 
