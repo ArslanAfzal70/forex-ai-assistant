@@ -17,6 +17,14 @@ const resolveStrategyParameters = (parameters = {}) => ({
   pullbackZoneBufferPoints: toNumber(parameters.pullbackZoneBufferPoints ?? parameters.pullback_zone_buffer_points, env.pullbackZoneBufferPoints),
   atrMultiplierForSlBuffer: toNumber(parameters.atrMultiplierForSlBuffer ?? parameters.atr_multiplier_for_sl_buffer, env.atrMultiplierForSlBuffer),
   setupExpiryCandles: toNumber(parameters.setupExpiryCandles ?? parameters.setup_expiry_candles, env.setupExpiryCandles),
+  trendCloseTolerancePoints: toNumber(parameters.trendCloseTolerancePoints ?? parameters.trend_close_tolerance_points, env.trendCloseTolerancePoints),
+  pullbackConfirmationWindowCandles: toNumber(parameters.pullbackConfirmationWindowCandles ?? parameters.pullback_confirmation_window_candles, env.pullbackConfirmationWindowCandles),
+  moderateConfirmationThreshold: toNumber(parameters.moderateConfirmationThreshold ?? parameters.moderate_confirmation_threshold, env.moderateConfirmationThreshold),
+  strongConfirmationThreshold: toNumber(parameters.strongConfirmationThreshold ?? parameters.strong_confirmation_threshold, env.strongConfirmationThreshold),
+  trendStrengthValidThreshold: toNumber(parameters.trendStrengthValidThreshold ?? parameters.trend_strength_valid_threshold, env.trendStrengthValidThreshold),
+  trendStrengthStrongThreshold: toNumber(parameters.trendStrengthStrongThreshold ?? parameters.trend_strength_strong_threshold, env.trendStrengthStrongThreshold),
+  entryDistanceBorderlineMultiplier: toNumber(parameters.entryDistanceBorderlineMultiplier ?? parameters.entry_distance_borderline_multiplier, env.entryDistanceBorderlineMultiplier),
+  swingNoiseFilterPoints: toNumber(parameters.swingNoiseFilterPoints ?? parameters.swing_noise_filter_points, env.swingNoiseFilterPoints),
 });
 
 module.exports = {

@@ -26,6 +26,8 @@ const sendMessage = async (text) => {
   }
 };
 
+const toReasonCodes = (reasons = []) => reasons.map((reason) => typeof reason === 'string' ? reason : reason.code).filter(Boolean);
+
 const formatSetupDetected = ({ setup, borderlineFlags = [], riskPlan, aiDecision }) => [
   `SETUP ${String(setup.status).toUpperCase()}`,
   `Symbol: ${setup.symbol}`,
@@ -35,14 +37,14 @@ const formatSetupDetected = ({ setup, borderlineFlags = [], riskPlan, aiDecision
   `Lot: ${riskPlan?.lotSize || 'n/a'}`,
   `Setup ID: ${setup.id}`,
   `AI: ${aiDecision?.called ? `${aiDecision.passed ? 'passed' : 'blocked'} (${aiDecision.reason || aiDecision.summary || 'reviewed'})` : `skipped (${aiDecision?.reason || 'rules_only'})`}`,
-  `Borderline Flags: ${borderlineFlags.length ? borderlineFlags.join(', ') : 'none'}`,
+  `Borderline Flags: ${borderlineFlags.length ? toReasonCodes(borderlineFlags).join(', ') : 'none'}`,
 ].join('\n');
 
 const formatRiskWarning = ({ symbol, timeframe, reasons }) => [
   'RISK WARNING',
   `Symbol: ${symbol}`,
   `TF: ${timeframe}`,
-  `Reasons: ${reasons.map((reason) => reason.code).join(', ')}`,
+  `Reasons: ${toReasonCodes(reasons).join(', ')}`,
 ].join('\n');
 
 const formatExecutionFailure = ({ setup, reason, brokerPayload }) => [

@@ -172,6 +172,36 @@ FROM trade_setup_rejection_reasons
 GROUP BY reason_group, reason_code
 ORDER BY total_count DESC, reason_group ASC, reason_code ASC;
 
+CREATE OR REPLACE VIEW analytics_borderline_reason_frequency AS
+SELECT
+  COALESCE(flag ->> 'group', 'strategy_validation') AS reason_group,
+  flag ->> 'code' AS reason_code,
+  COUNT(*) AS total_count,
+  ROUND(COALESCE(AVG(NULLIF(flag ->> 'numericValue', '')::NUMERIC), 0), 4) AS avg_numeric_value,
+  ROUND(COALESCE(AVG(NULLIF(flag ->> 'thresholdValue', '')::NUMERIC), 0), 4) AS avg_threshold_value
+FROM trade_setups ts
+CROSS JOIN LATERAL jsonb_array_elements(COALESCE(ts.context_json -> 'borderlineFlags', '[]'::jsonb)) flag
+GROUP BY COALESCE(flag ->> 'group', 'strategy_validation'), flag ->> 'code'
+ORDER BY total_count DESC, reason_group ASC, reason_code ASC;
+
+CREATE OR REPLACE VIEW analytics_validation_conversion_v1 AS
+SELECT
+  symbol,
+  timeframe,
+  COUNT(*) AS total_scans,
+  COUNT(*) FILTER (WHERE status = 'rejected') AS rejected_count,
+  COUNT(*) FILTER (WHERE status = 'borderline') AS borderline_count,
+  COUNT(*) FILTER (WHERE status = 'validated') AS validated_count,
+  COUNT(*) FILTER (WHERE status = 'ai_rejected') AS ai_rejected_count,
+  COUNT(*) FILTER (WHERE status = 'executed') AS executed_count,
+  COUNT(*) FILTER (WHERE status = 'order_failed') AS order_failed_count,
+  ROUND(COALESCE((COUNT(*) FILTER (WHERE status = 'validated')::NUMERIC / NULLIF(COUNT(*), 0)) * 100, 0), 2) AS validated_rate_percent,
+  ROUND(COALESCE((COUNT(*) FILTER (WHERE status = 'borderline')::NUMERIC / NULLIF(COUNT(*), 0)) * 100, 0), 2) AS borderline_rate_percent,
+  ROUND(COALESCE((COUNT(*) FILTER (WHERE status = 'rejected')::NUMERIC / NULLIF(COUNT(*), 0)) * 100, 0), 2) AS rejected_rate_percent
+FROM trade_setups
+GROUP BY symbol, timeframe
+ORDER BY symbol ASC, timeframe ASC;
+
 CREATE OR REPLACE VIEW analytics_ai_agreement_vs_outcome AS
 SELECT
   COALESCE(ai_gate_result, 'not_reviewed') AS ai_gate_result,
@@ -252,6 +282,14 @@ SELECT
   ts.atr_points,
   ts.trend_strength_score,
   ts.confirmation_type,
+  COALESCE(ts.context_json #>> '{confirmation,quality}', 'unknown') AS confirmation_quality,
+  COALESCE((ts.context_json #>> '{pullback,zoneTouchDetected}')::BOOLEAN, FALSE) AS zone_touch_detected,
+  (ts.context_json #>> '{pullback,zoneTouchCandleIndex}')::INTEGER AS zone_touch_candle_index,
+  (ts.context_json #>> '{confirmation,candleIndex}')::INTEGER AS confirmation_candle_index,
+  COALESCE((ts.context_json #>> '{pullback,zoneTouchAgeCandles}')::INTEGER, 0) AS pullback_touch_age_candles,
+  (ts.context_json #>> '{pricing,effectiveTpRoomPoints}')::NUMERIC AS effective_tp_room_points,
+  (ts.context_json #>> '{pricing,effectiveRiskRewardRatio}')::NUMERIC AS effective_risk_reward_ratio,
+  COALESCE((ts.context_json #>> '{pricing,nearbyStructureLimitsTp}')::BOOLEAN, FALSE) AS nearby_structure_limits_tp,
   tsf.trend_direction,
   tsf.session_name,
   tsf.hour_of_day,
@@ -327,7 +365,6 @@ LEFT JOIN LATERAL (
   ORDER BY snapshot_time DESC
   LIMIT 1
 ) acct ON TRUE;
-
 CREATE OR REPLACE VIEW rejection_dataset_v1 AS
 SELECT
   ts.id AS setup_id,
@@ -340,6 +377,14 @@ SELECT
   ts.parameter_set_version,
   ts.model_version,
   ts.feature_schema_version,
+  COALESCE(ts.context_json #>> '{confirmation,quality}', 'unknown') AS confirmation_quality,
+  COALESCE((ts.context_json #>> '{pullback,zoneTouchDetected}')::BOOLEAN, FALSE) AS zone_touch_detected,
+  (ts.context_json #>> '{pullback,zoneTouchCandleIndex}')::INTEGER AS zone_touch_candle_index,
+  (ts.context_json #>> '{confirmation,candleIndex}')::INTEGER AS confirmation_candle_index,
+  COALESCE((ts.context_json #>> '{pullback,zoneTouchAgeCandles}')::INTEGER, 0) AS pullback_touch_age_candles,
+  (ts.context_json #>> '{pricing,effectiveTpRoomPoints}')::NUMERIC AS effective_tp_room_points,
+  (ts.context_json #>> '{pricing,effectiveRiskRewardRatio}')::NUMERIC AS effective_risk_reward_ratio,
+  COALESCE((ts.context_json #>> '{pricing,nearbyStructureLimitsTp}')::BOOLEAN, FALSE) AS nearby_structure_limits_tp,
   tsf.session_name,
   tsf.hour_of_day,
   tsf.trend_direction,
@@ -357,7 +402,6 @@ FROM trade_setups ts
 LEFT JOIN trade_setup_features tsf ON tsf.setup_id = ts.id
 JOIN trade_setup_rejection_reasons rr ON rr.setup_id = ts.id
 WHERE ts.status = 'rejected';
-
 CREATE OR REPLACE VIEW symbol_session_metrics_v1 AS
 SELECT
   symbol,
@@ -369,3 +413,4 @@ SELECT
 FROM analytics_closed_trades_enriched
 GROUP BY symbol, COALESCE(session_name, 'unknown')
 ORDER BY symbol ASC, session_name ASC;
+

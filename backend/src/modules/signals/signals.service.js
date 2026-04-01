@@ -61,18 +61,24 @@ const buildAiPayload = (setupRow, candidate, ruleEvaluation) => ({
   symbol: setupRow.symbol,
   timeframe: setupRow.timeframe,
   trendDirection: candidate.trendDirection,
+  trendQuality: candidate.contextJson?.quality?.trendQuality,
   entryPrice: candidate.entryPrice,
   stopLoss: candidate.stopLoss,
   takeProfit: candidate.takeProfit,
   riskRewardRatio: candidate.riskRewardRatio,
+  effectiveRiskRewardRatio: candidate.effectiveRiskRewardRatio,
   spreadPoints: candidate.spreadPoints,
   atrPoints: candidate.atrPoints,
   session: ruleEvaluation.session,
   trendStrengthScore: candidate.trendStrengthScore,
   confirmationType: candidate.confirmationType,
+  confirmationQuality: candidate.confirmationQuality,
+  confirmationStrengthScore: candidate.confirmationStrengthScore,
   distanceToResistancePoints: candidate.distanceToResistancePoints,
   distanceToSupportPoints: candidate.distanceToSupportPoints,
-  borderlineFlags: ruleEvaluation.borderlineFlags,
+  effectiveTpRoomPoints: candidate.effectiveTpRoomPoints,
+  nearbyStructureLimitsTp: candidate.nearbyStructureLimitsTp,
+  borderlineFlags: ruleEvaluation.borderlineFlags.map((flag) => flag.code),
   notes: candidate.notes,
 });
 
@@ -241,6 +247,8 @@ const scanMarkets = async () => {
 };
 
 module.exports = { scanMarkets, scanSingleMarket, expireActionableSetups };
+
+
 
 
 

@@ -50,7 +50,15 @@ SELECT
     'max_stop_loss_points', 500,
     'pullback_zone_buffer_points', 15,
     'atr_multiplier_for_sl_buffer', 0.25,
-    'setup_expiry_candles', 3
+    'setup_expiry_candles', 3,
+    'trend_close_tolerance_points', 5,
+    'pullback_confirmation_window_candles', 3,
+    'moderate_confirmation_threshold', 60,
+    'strong_confirmation_threshold', 80,
+    'trend_strength_valid_threshold', 45,
+    'trend_strength_strong_threshold', 65,
+    'entry_distance_borderline_multiplier', 1.25,
+    'swing_noise_filter_points', 10
   ),
   jsonb_build_object('seeded', true),
   'active',
@@ -93,7 +101,15 @@ SELECT
     'max_stop_loss_points', 5000,
     'pullback_zone_buffer_points', 50,
     'atr_multiplier_for_sl_buffer', 0.25,
-    'setup_expiry_candles', 3
+    'setup_expiry_candles', 3,
+    'trend_close_tolerance_points', 20,
+    'pullback_confirmation_window_candles', 3,
+    'moderate_confirmation_threshold', 60,
+    'strong_confirmation_threshold', 80,
+    'trend_strength_valid_threshold', 45,
+    'trend_strength_strong_threshold', 65,
+    'entry_distance_borderline_multiplier', 1.25,
+    'swing_noise_filter_points', 35
   ),
   jsonb_build_object('seeded', true, 'symbol', 'XAUUSD'),
   'active',
@@ -152,3 +168,4 @@ DO UPDATE SET
   priority = EXCLUDED.priority,
   symbol_group = EXCLUDED.symbol_group,
   session_profile = EXCLUDED.session_profile;
+

@@ -113,6 +113,14 @@ const env = {
   pullbackZoneBufferPoints: parseNumber(process.env.PULLBACK_ZONE_BUFFER_POINTS, 15),
   atrMultiplierForSlBuffer: parseNumber(process.env.ATR_MULTIPLIER_FOR_SL_BUFFER, 0.25),
   setupExpiryCandles: parseNumber(process.env.SETUP_EXPIRY_CANDLES, 3),
+  trendCloseTolerancePoints: parseNumber(process.env.TREND_CLOSE_TOLERANCE_POINTS, 5),
+  pullbackConfirmationWindowCandles: parseNumber(process.env.PULLBACK_CONFIRMATION_WINDOW_CANDLES, 3),
+  moderateConfirmationThreshold: parseNumber(process.env.MODERATE_CONFIRMATION_THRESHOLD, 60),
+  strongConfirmationThreshold: parseNumber(process.env.STRONG_CONFIRMATION_THRESHOLD, 80),
+  trendStrengthValidThreshold: parseNumber(process.env.TREND_STRENGTH_VALID_THRESHOLD, 45),
+  trendStrengthStrongThreshold: parseNumber(process.env.TREND_STRENGTH_STRONG_THRESHOLD, 65),
+  entryDistanceBorderlineMultiplier: parseNumber(process.env.ENTRY_DISTANCE_BORDERLINE_MULTIPLIER, 1.25),
+  swingNoiseFilterPoints: parseNumber(process.env.SWING_NOISE_FILTER_POINTS, 10),
   orderDeviationPoints: parseNumber(process.env.ORDER_DEVIATION_POINTS, 20),
   orderMagicNumber: parseNumber(process.env.ORDER_MAGIC_NUMBER, 900001),
   scanCandleCount: parseNumber(process.env.SCAN_CANDLE_COUNT, 300),
@@ -134,4 +142,5 @@ const env = {
 };
 
 module.exports = env;
+
 

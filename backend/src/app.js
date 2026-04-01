@@ -57,6 +57,8 @@ const createApp = () => {
     ['by-parameter-version', analyticsService.getByParameterVersion],
     ['by-model-version', analyticsService.getByModelVersion],
     ['rejections', analyticsService.getRejectionFrequency],
+    ['borderline-reasons', analyticsService.getBorderlineReasonFrequency],
+    ['validation-conversion', analyticsService.getValidationConversion],
     ['ai-agreement', analyticsService.getAiAgreementVsOutcome],
     ['borderline', analyticsService.getBorderlinePerformance],
     ['equity-curve', analyticsService.getEquityCurve],
@@ -78,3 +80,4 @@ const createApp = () => {
 };
 
 module.exports = { createApp };
+

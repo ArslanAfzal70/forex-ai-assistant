@@ -10,6 +10,9 @@ const FEATURE_KEYS = [
   'spread_points',
   'atr_points',
   'trend_strength_score',
+  'effective_tp_room_points',
+  'effective_risk_reward_ratio',
+  'pullback_touch_age_candles',
   'ema_distance_points',
   'atr_percentile',
   'spread_percentile',
@@ -41,6 +44,11 @@ const categoricalFeatures = (row) => ({
   session_london: row.session_name === 'london' ? 1 : 0,
   session_newyork: row.session_name === 'newyork' ? 1 : 0,
   nearby_news_risk: row.nearby_news_risk ? 1 : 0,
+  zone_touch_detected: row.zone_touch_detected ? 1 : 0,
+  nearby_structure_limits_tp: row.nearby_structure_limits_tp ? 1 : 0,
+  confirmation_strong: row.confirmation_quality === 'strong' ? 1 : 0,
+  confirmation_moderate: row.confirmation_quality === 'moderate' ? 1 : 0,
+  confirmation_weak: row.confirmation_quality === 'weak' ? 1 : 0,
 });
 
 const toFeatureVector = (row) => {
@@ -153,4 +161,3 @@ module.exports = {
   toFeatureVector,
   trainCandidateModel,
 };
-

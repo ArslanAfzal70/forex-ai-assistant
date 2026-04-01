@@ -9,17 +9,23 @@ const buildAiInput = (setup) => ({
   symbol: setup.symbol,
   timeframe: setup.timeframe,
   trend_direction: setup.trendDirection,
+  trend_quality: setup.trendQuality,
   entry_price: setup.entryPrice,
   stop_loss: setup.stopLoss,
   take_profit: setup.takeProfit,
   risk_reward_ratio: setup.riskRewardRatio,
+  effective_risk_reward_ratio: setup.effectiveRiskRewardRatio,
   spread_points: setup.spreadPoints,
   atr_points: setup.atrPoints,
   session: setup.session,
   trend_strength_score: setup.trendStrengthScore,
   confirmation_type: setup.confirmationType,
+  confirmation_quality: setup.confirmationQuality,
+  confirmation_strength_score: setup.confirmationStrengthScore,
   distance_to_resistance_points: setup.distanceToResistancePoints,
   distance_to_support_points: setup.distanceToSupportPoints,
+  effective_tp_room_points: setup.effectiveTpRoomPoints,
+  nearby_structure_limits_tp: setup.nearbyStructureLimitsTp,
   borderline_flags: setup.borderlineFlags,
   notes: setup.notes,
 });
@@ -165,3 +171,4 @@ class AiService {
 }
 
 module.exports = new AiService();
+
