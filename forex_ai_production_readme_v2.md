@@ -637,11 +637,14 @@ This is the current operating model of the repository.
 The project now includes a separate backtesting module inside the backend.
 
 Characteristics:
-- reuses the live 	rend_pullback_v1 strategy
+- reuses the live `trend_pullback_v1` strategy
 - reuses the live rules engine and risk engine
 - replays historical candles without lookahead bias
 - simulates trades without sending live MT5 orders
-- writes JSON artifacts only under 	raining-artifacts/backtests
+- writes JSON artifacts only under `training-artifacts/backtests`
+- uses compact output by default: `summary.json`, `setups.json`, and `trades.json`
+- can write split helper files only when `BACKTEST_OUTPUT_VERBOSE=true`
 - does not write backtest data into PostgreSQL
 
 Reference: [docs/backtesting.md](/c:/dev/forex-ai-assistant/docs/backtesting.md)
+

@@ -63,6 +63,7 @@ const parseCliArgs = (argv = []) => {
     slippagePoints: 0,
     spreadPoints: null,
     researchAllowBorderline: false,
+    verboseOutput: env.backtestOutputVerbose,
     label: '',
     parameterOverrides: {},
   };
@@ -111,6 +112,9 @@ const parseCliArgs = (argv = []) => {
       case 'research-allow-borderline':
         config.researchAllowBorderline = parseScalar(rawValue) === true;
         break;
+      case 'verbose-output':
+        config.verboseOutput = parseScalar(rawValue) === true;
+        break;
       case 'label':
         config.label = rawValue;
         break;
@@ -147,6 +151,7 @@ const normalizeBacktestConfig = (config = {}) => {
     slippagePoints: Number.isFinite(Number(config.slippagePoints)) ? Number(config.slippagePoints) : 0,
     spreadPoints: config.spreadPoints === null || config.spreadPoints === undefined || config.spreadPoints === '' ? null : (Number.isFinite(Number(config.spreadPoints)) ? Number(config.spreadPoints) : null),
     researchAllowBorderline: Boolean(config.researchAllowBorderline),
+    verboseOutput: Boolean(config.verboseOutput),
     label: String(config.label || '').trim(),
     parameterOverrides: config.parameterOverrides || {},
     executionTimeframe: 'M5',
@@ -207,4 +212,3 @@ module.exports = {
   createSignalEvents,
   safeSlug,
 };
-

@@ -32,6 +32,7 @@ const env = {
   backendRoot,
   projectRoot,
   trainingArtifactsRoot: process.env.TRAINING_ARTIFACTS_ROOT || path.resolve(projectRoot, 'training-artifacts'),
+  backtestOutputVerbose: parseBoolean(process.env.BACKTEST_OUTPUT_VERBOSE, false),
   port: parseNumber(process.env.APP_PORT || process.env.PORT, 3000),
   nodeEnv: process.env.NODE_ENV || 'development',
   appTimezone: process.env.APP_TIMEZONE || 'UTC',
@@ -142,5 +143,6 @@ const env = {
 };
 
 module.exports = env;
+
 
 

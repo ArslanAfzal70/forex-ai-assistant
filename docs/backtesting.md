@@ -62,21 +62,42 @@ training-artifacts/
   backtests/
     runs/
       <run-id>/
-        run_manifest.json
-        config_snapshot.json
         summary.json
-        metrics.json
-        setups_detailed.json
-        trades_detailed.json
-        rejection_breakdown.json
-        borderline_breakdown.json
-    summaries/
-      <run-id>.summary.json
-    detailed/
-      <run-id>.setups.json
-      <run-id>.trades.json
+        setups.json
+        trades.json
     comparisons/
 ```
+
+Default output is compact.
+Each run writes only:
+- `summary.json`
+- `setups.json`
+- `trades.json`
+
+`summary.json` includes:
+- run metadata
+- date range
+- markets summary
+- full config snapshot
+- counts summary
+- metrics summary
+- rejection breakdown
+- borderline breakdown
+
+## Verbose Output
+
+Verbose output is controlled by:
+- env: `BACKTEST_OUTPUT_VERBOSE=true|false`
+- optional CLI override: `--verbose-output=true|false`
+
+Default behavior:
+- `false`: compact three-file output only
+- `true`: additionally writes split helper files in the same run folder:
+  - `run_manifest.json`
+  - `config_snapshot.json`
+  - `metrics.json`
+  - `rejection_breakdown.json`
+  - `borderline_breakdown.json`
 
 ## Run Examples
 
@@ -104,6 +125,12 @@ Research mode with borderline simulation enabled:
 npm run backtest -- --symbols=XAUUSD --timeframes=M5 --from=2026-03-01T00:00:00Z --to=2026-03-10T23:59:59Z --mode=research --research-allow-borderline=true --label=xau-research
 ```
 
+Verbose output for one run:
+
+```bash
+npm run backtest -- --symbols=XAUUSD --timeframes=M15 --from=2026-03-01T00:00:00Z --to=2026-03-15T23:59:59Z --mode=diagnostic --verbose-output=true
+```
+
 ## Supported CLI Options
 
 - `--symbols=EURUSD,XAUUSD`
@@ -116,6 +143,7 @@ npm run backtest -- --symbols=XAUUSD --timeframes=M5 --from=2026-03-01T00:00:00Z
 - `--slippage-points=<number>`
 - `--spread-points=<number>`
 - `--research-allow-borderline=true|false`
+- `--verbose-output=true|false`
 - `--label=<free text label>`
 - `--param.<name>=<value>` for parameter override experiments
 

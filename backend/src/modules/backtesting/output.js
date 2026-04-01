@@ -12,49 +12,73 @@ const writeJson = async (targetPath, payload) => {
   return targetPath;
 };
 
-const writeBacktestArtifacts = async ({ artifactsRoot, runId, manifest, configSnapshot, summary, metrics, setupsDetailed, tradesDetailed, rejectionBreakdown, borderlineBreakdown }) => {
+const buildDefaultPaths = (runDir) => ({
+  summaryPath: path.resolve(runDir, 'summary.json'),
+  setupsPath: path.resolve(runDir, 'setups.json'),
+  tradesPath: path.resolve(runDir, 'trades.json'),
+});
+
+const buildVerbosePaths = (runDir) => ({
+  runManifestPath: path.resolve(runDir, 'run_manifest.json'),
+  configSnapshotPath: path.resolve(runDir, 'config_snapshot.json'),
+  metricsPath: path.resolve(runDir, 'metrics.json'),
+  rejectionBreakdownPath: path.resolve(runDir, 'rejection_breakdown.json'),
+  borderlineBreakdownPath: path.resolve(runDir, 'borderline_breakdown.json'),
+});
+
+const writeBacktestArtifacts = async ({
+  artifactsRoot,
+  runId,
+  verboseOutput = false,
+  summary,
+  setups,
+  trades,
+  manifest,
+  configSnapshot,
+  metrics,
+  rejectionBreakdown,
+  borderlineBreakdown,
+}) => {
   const runsDir = await ensureDir(path.resolve(artifactsRoot, 'runs'));
-  const summariesDir = await ensureDir(path.resolve(artifactsRoot, 'summaries'));
-  const detailedDir = await ensureDir(path.resolve(artifactsRoot, 'detailed'));
   await ensureDir(path.resolve(artifactsRoot, 'comparisons'));
 
   const runDir = await ensureDir(path.resolve(runsDir, runId));
-  const paths = {
-    runManifestPath: path.resolve(runDir, 'run_manifest.json'),
-    configSnapshotPath: path.resolve(runDir, 'config_snapshot.json'),
-    summaryPath: path.resolve(runDir, 'summary.json'),
-    metricsPath: path.resolve(runDir, 'metrics.json'),
-    setupsDetailedPath: path.resolve(runDir, 'setups_detailed.json'),
-    tradesDetailedPath: path.resolve(runDir, 'trades_detailed.json'),
-    rejectionBreakdownPath: path.resolve(runDir, 'rejection_breakdown.json'),
-    borderlineBreakdownPath: path.resolve(runDir, 'borderline_breakdown.json'),
-    summaryIndexPath: path.resolve(summariesDir, `${runId}.summary.json`),
-    setupsIndexPath: path.resolve(detailedDir, `${runId}.setups.json`),
-    tradesIndexPath: path.resolve(detailedDir, `${runId}.trades.json`),
-  };
+  const defaultPaths = buildDefaultPaths(runDir);
 
-  const manifestWithPaths = {
-    ...manifest,
-    artifacts: {
-      ...paths,
-    },
-  };
+  await Promise.all([
+    writeJson(defaultPaths.summaryPath, summary),
+    writeJson(defaultPaths.setupsPath, setups),
+    writeJson(defaultPaths.tradesPath, trades),
+  ]);
 
-  await writeJson(paths.configSnapshotPath, configSnapshot);
-  await writeJson(paths.summaryPath, summary);
-  await writeJson(paths.metricsPath, metrics);
-  await writeJson(paths.setupsDetailedPath, setupsDetailed);
-  await writeJson(paths.tradesDetailedPath, tradesDetailed);
-  await writeJson(paths.rejectionBreakdownPath, rejectionBreakdown);
-  await writeJson(paths.borderlineBreakdownPath, borderlineBreakdown);
-  await writeJson(paths.summaryIndexPath, summary);
-  await writeJson(paths.setupsIndexPath, setupsDetailed);
-  await writeJson(paths.tradesIndexPath, tradesDetailed);
-  await writeJson(paths.runManifestPath, manifestWithPaths);
+  let verbosePaths = {};
+  let manifestWithPaths = null;
+
+  if (verboseOutput) {
+    verbosePaths = buildVerbosePaths(runDir);
+    manifestWithPaths = {
+      ...manifest,
+      artifacts: {
+        ...defaultPaths,
+        ...verbosePaths,
+      },
+    };
+
+    await Promise.all([
+      writeJson(verbosePaths.runManifestPath, manifestWithPaths),
+      writeJson(verbosePaths.configSnapshotPath, configSnapshot),
+      writeJson(verbosePaths.metricsPath, metrics),
+      writeJson(verbosePaths.rejectionBreakdownPath, rejectionBreakdown),
+      writeJson(verbosePaths.borderlineBreakdownPath, borderlineBreakdown),
+    ]);
+  }
 
   return {
     runDir,
-    paths,
+    paths: {
+      ...defaultPaths,
+      ...verbosePaths,
+    },
     manifest: manifestWithPaths,
   };
 };

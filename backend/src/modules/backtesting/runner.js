@@ -57,9 +57,9 @@ const loadMarket = async (watchedSymbol, config) => {
   };
 };
 
-const buildConfigSnapshot = ({ config, markets, runId }) => ({
+const buildConfigSnapshot = ({ config, markets, runId, createdAt }) => ({
   runId,
-  createdAt: new Date().toISOString(),
+  createdAt,
   strategyName: 'trend_pullback_v1',
   mode: config.mode,
   from: config.from,
@@ -69,6 +69,7 @@ const buildConfigSnapshot = ({ config, markets, runId }) => ({
   globalSpreadPointsOverride: config.spreadPoints,
   researchAllowBorderline: config.researchAllowBorderline,
   executionTimeframe: config.executionTimeframe,
+  verboseOutput: config.verboseOutput,
   parameterOverrides: config.parameterOverrides,
   markets: markets.map((market) => ({
     symbol: market.watchedSymbol.symbol,
@@ -83,14 +84,10 @@ const buildConfigSnapshot = ({ config, markets, runId }) => ({
   })),
 });
 
-const buildSummary = ({ runId, config, metrics }) => ({
-  runId,
-  createdAt: new Date().toISOString(),
-  mode: config.mode,
-  strategyName: 'trend_pullback_v1',
-  from: config.from,
-  to: config.to,
-  markets: metrics.totalMarkets,
+const buildCountsSummary = (metrics) => ({
+  totalMarkets: metrics.totalMarkets,
+  totalHistoricalCandlesLoaded: metrics.totalHistoricalCandlesLoaded,
+  totalCandlesProcessed: metrics.totalCandlesProcessed,
   totalSetupsEvaluated: metrics.totalSetupsEvaluated,
   totalRejected: metrics.totalRejected,
   totalBorderline: metrics.totalBorderline,
@@ -100,11 +97,51 @@ const buildSummary = ({ runId, config, metrics }) => ({
   wins: metrics.wins,
   losses: metrics.losses,
   breakeven: metrics.breakeven,
+});
+
+const buildMetricsSummary = (metrics) => ({
   winRatePercent: metrics.winRatePercent,
+  lossRatePercent: metrics.lossRatePercent,
   profitFactor: metrics.profitFactor,
   expectancy: metrics.expectancy,
+  maxDrawdownAmount: metrics.maxDrawdownAmount,
   maxDrawdownPercent: metrics.maxDrawdownPercent,
+  startingBalance: metrics.startingBalance,
   endingBalance: metrics.endingBalance,
+  totalPnl: metrics.totalPnl,
+  averageRiskReward: metrics.averageRiskReward,
+  averageWin: metrics.averageWin,
+  averageLoss: metrics.averageLoss,
+  performanceBySymbol: metrics.performanceBySymbol,
+  performanceByTimeframe: metrics.performanceByTimeframe,
+  performanceBySession: metrics.performanceBySession,
+  performanceByHour: metrics.performanceByHour,
+  rejectionCountsBySymbolTimeframe: metrics.rejectionCountsBySymbolTimeframe,
+  validationConversionRates: metrics.validationConversionRates,
+});
+
+const buildMarketsSummary = (configSnapshot) => ({
+  totalMarkets: configSnapshot.markets.length,
+  symbols: Array.from(new Set(configSnapshot.markets.map((market) => market.symbol))).sort(),
+  timeframes: Array.from(new Set(configSnapshot.markets.map((market) => market.timeframe))).sort(),
+  markets: configSnapshot.markets,
+});
+
+const buildSummary = ({ runId, createdAt, config, configSnapshot, metrics, rejectionBreakdown, borderlineBreakdown }) => ({
+  runId,
+  createdAt,
+  mode: config.mode,
+  strategyName: 'trend_pullback_v1',
+  dateRange: {
+    from: config.from,
+    to: config.to,
+  },
+  marketsSummary: buildMarketsSummary(configSnapshot),
+  configSnapshot,
+  countsSummary: buildCountsSummary(metrics),
+  metricsSummary: buildMetricsSummary(metrics),
+  rejectionBreakdown,
+  borderlineBreakdown,
 });
 
 const runBacktest = async (inputConfig = {}) => {
@@ -123,6 +160,7 @@ const runBacktest = async (inputConfig = {}) => {
   }
 
   const runId = buildRunId(config.label || `${config.mode}-${config.symbols.join('-') || 'watchlist'}`);
+  const createdAt = new Date().toISOString();
   const replayResult = await runReplayEngine({ markets, config });
   const metrics = buildMetrics({
     config,
@@ -131,27 +169,36 @@ const runBacktest = async (inputConfig = {}) => {
     trades: replayResult.trades,
     endingBalance: replayResult.endingBalance,
   });
-  const configSnapshot = buildConfigSnapshot({ config, markets, runId });
-  const summary = buildSummary({ runId, config, metrics });
+  const configSnapshot = buildConfigSnapshot({ config, markets, runId, createdAt });
   const rejectionBreakdown = metrics.topRejectionReasons;
   const borderlineBreakdown = metrics.topBorderlineReasons;
+  const summary = buildSummary({
+    runId,
+    createdAt,
+    config,
+    configSnapshot,
+    metrics,
+    rejectionBreakdown,
+    borderlineBreakdown,
+  });
 
   const artifacts = await writeBacktestArtifacts({
     artifactsRoot: config.artifactsRoot,
     runId,
+    verboseOutput: config.verboseOutput,
+    summary,
+    setups: replayResult.steps,
+    trades: replayResult.trades,
     manifest: {
       runId,
-      createdAt: new Date().toISOString(),
+      createdAt,
       mode: config.mode,
       strategyName: 'trend_pullback_v1',
       range: { from: config.from, to: config.to },
       totalMarkets: markets.length,
     },
     configSnapshot,
-    summary,
     metrics,
-    setupsDetailed: replayResult.steps,
-    tradesDetailed: replayResult.trades,
     rejectionBreakdown,
     borderlineBreakdown,
   });

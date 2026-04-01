@@ -39,6 +39,7 @@ training-artifacts/models/*
 training-artifacts/evaluations/*
 training-artifacts/parameter-sets/*
 !training-artifacts/**/.gitkeep
+training-artifacts/backtests/*
 
 !.env.example
 !backend/.env.example
