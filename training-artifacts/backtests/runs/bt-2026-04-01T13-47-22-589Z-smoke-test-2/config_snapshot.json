@@ -1,0 +1,27 @@
+{
+  "runId": "bt-2026-04-01T13-47-22-589Z-smoke-test-2",
+  "createdAt": "2026-04-01T13:47:22.638Z",
+  "strategyName": "trend_pullback_v1",
+  "mode": "diagnostic",
+  "from": "2026-03-30T00:00:00.000Z",
+  "to": "2026-03-31T23:59:59.000Z",
+  "initialBalance": 100000,
+  "slippagePoints": 0,
+  "globalSpreadPointsOverride": null,
+  "researchAllowBorderline": false,
+  "executionTimeframe": "M5",
+  "parameterOverrides": {},
+  "markets": [
+    {
+      "symbol": "XAUUSD",
+      "timeframe": "M5",
+      "priority": 100,
+      "strategyCode": "trend_pullback_v1",
+      "rulesVersion": "tp_rules_v2",
+      "parameterSetVersion": "tp_params_xau_v1",
+      "spreadPointsAssumption": 19,
+      "candleCount": 528,
+      "executionCandleCount": 528
+    }
+  ]
+}

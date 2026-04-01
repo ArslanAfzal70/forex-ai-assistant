@@ -1,0 +1,23 @@
+{
+  "runId": "bt-2026-04-01T13-47-22-589Z-smoke-test-2",
+  "createdAt": "2026-04-01T13:47:22.638Z",
+  "mode": "diagnostic",
+  "strategyName": "trend_pullback_v1",
+  "from": "2026-03-30T00:00:00.000Z",
+  "to": "2026-03-31T23:59:59.000Z",
+  "markets": 1,
+  "totalSetupsEvaluated": 278,
+  "totalRejected": 278,
+  "totalBorderline": 0,
+  "totalValidated": 0,
+  "totalExecutionReady": 0,
+  "totalSimulatedTrades": 0,
+  "wins": 0,
+  "losses": 0,
+  "breakeven": 0,
+  "winRatePercent": 0,
+  "profitFactor": 0,
+  "expectancy": 0,
+  "maxDrawdownPercent": 0,
+  "endingBalance": 100000
+}

@@ -1,0 +1,84 @@
+{
+  "totalMarkets": 1,
+  "totalHistoricalCandlesLoaded": 1056,
+  "totalCandlesProcessed": 278,
+  "totalSetupsEvaluated": 278,
+  "totalRejected": 278,
+  "totalBorderline": 0,
+  "totalValidated": 0,
+  "totalExecutionReady": 0,
+  "totalSimulatedTrades": 0,
+  "wins": 0,
+  "losses": 0,
+  "breakeven": 0,
+  "winRatePercent": 0,
+  "lossRatePercent": 0,
+  "profitFactor": 0,
+  "expectancy": 0,
+  "maxDrawdownAmount": 0,
+  "maxDrawdownPercent": 0,
+  "startingBalance": 100000,
+  "endingBalance": 100000,
+  "totalPnl": 0,
+  "averageRiskReward": 0,
+  "averageWin": 0,
+  "averageLoss": 0,
+  "performanceBySymbol": [],
+  "performanceByTimeframe": [],
+  "performanceBySession": [],
+  "performanceByHour": [],
+  "topRejectionReasons": [
+    {
+      "code": "PULLBACK_ZONE_NOT_REACHED",
+      "count": 121
+    },
+    {
+      "code": "TREND_NOT_CLEAR",
+      "count": 92
+    },
+    {
+      "code": "RR_BELOW_MINIMUM",
+      "count": 48
+    },
+    {
+      "code": "CONFIRMATION_NOT_PRESENT",
+      "count": 12
+    },
+    {
+      "code": "ENTRY_TOO_FAR",
+      "count": 5
+    },
+    {
+      "code": "SETUP_EXPIRED",
+      "count": 5
+    },
+    {
+      "code": "REQUIRED_MARGIN_EXCEEDS_FREE_MARGIN",
+      "count": 2
+    }
+  ],
+  "topBorderlineReasons": [],
+  "rejectionCountsBySymbolTimeframe": [
+    {
+      "symbol": "XAUUSD",
+      "timeframe": "M5",
+      "rejected": 278
+    }
+  ],
+  "validationConversionRates": [
+    {
+      "symbol": "XAUUSD",
+      "timeframe": "M5",
+      "totalEvaluated": 278,
+      "rejected": 278,
+      "borderline": 0,
+      "validated": 0,
+      "executionReady": 0,
+      "executed": 0,
+      "rejectedRatePercent": 100,
+      "borderlineRatePercent": 0,
+      "validatedRatePercent": 0,
+      "executionReadyRatePercent": 0
+    }
+  ]
+}

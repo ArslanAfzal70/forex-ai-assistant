@@ -1,0 +1,30 @@
+[
+  {
+    "code": "PULLBACK_ZONE_NOT_REACHED",
+    "count": 121
+  },
+  {
+    "code": "TREND_NOT_CLEAR",
+    "count": 92
+  },
+  {
+    "code": "RR_BELOW_MINIMUM",
+    "count": 48
+  },
+  {
+    "code": "CONFIRMATION_NOT_PRESENT",
+    "count": 12
+  },
+  {
+    "code": "ENTRY_TOO_FAR",
+    "count": 5
+  },
+  {
+    "code": "SETUP_EXPIRED",
+    "count": 5
+  },
+  {
+    "code": "REQUIRED_MARGIN_EXCEEDS_FREE_MARGIN",
+    "count": 2
+  }
+]

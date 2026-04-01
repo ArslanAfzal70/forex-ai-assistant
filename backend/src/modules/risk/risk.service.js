@@ -73,4 +73,6 @@ const calculateRiskPlan = ({ account, symbolInfo, candidate, dailyTradeCount }) 
 
 module.exports = {
   calculateRiskPlan,
+  calculateMonetaryLossPerLotAtStop,
+  estimateRequiredMargin,
 };

@@ -24,3 +24,13 @@
 - If Telegram fails, log and continue.
 - If a setup expires after detection, mark it expired before execution.
 - `syncHistory.job` must reconcile both order history and deal history.
+
+## Backtesting
+
+Run backtests from ackend with:
+
+`ash
+npm run backtest -- --from=2026-03-01T00:00:00Z --to=2026-03-31T23:59:59Z --mode=diagnostic
+`
+
+Detailed usage and artifact layout are documented in [docs/backtesting.md](/c:/dev/forex-ai-assistant/docs/backtesting.md).

@@ -1,0 +1,24 @@
+{
+  "runId": "bt-2026-04-01T13-41-54-776Z-smoke-test",
+  "createdAt": "2026-04-01T13:41:54.780Z",
+  "mode": "diagnostic",
+  "strategyName": "trend_pullback_v1",
+  "range": {
+    "from": "2026-03-30T00:00:00.000Z",
+    "to": "2026-03-31T23:59:59.000Z"
+  },
+  "totalMarkets": 1,
+  "artifacts": {
+    "runManifestPath": "C:\\dev\\forex-ai-assistant\\training-artifacts\\backtests\\runs\\bt-2026-04-01T13-41-54-776Z-smoke-test\\run_manifest.json",
+    "configSnapshotPath": "C:\\dev\\forex-ai-assistant\\training-artifacts\\backtests\\runs\\bt-2026-04-01T13-41-54-776Z-smoke-test\\config_snapshot.json",
+    "summaryPath": "C:\\dev\\forex-ai-assistant\\training-artifacts\\backtests\\runs\\bt-2026-04-01T13-41-54-776Z-smoke-test\\summary.json",
+    "metricsPath": "C:\\dev\\forex-ai-assistant\\training-artifacts\\backtests\\runs\\bt-2026-04-01T13-41-54-776Z-smoke-test\\metrics.json",
+    "setupsDetailedPath": "C:\\dev\\forex-ai-assistant\\training-artifacts\\backtests\\runs\\bt-2026-04-01T13-41-54-776Z-smoke-test\\setups_detailed.json",
+    "tradesDetailedPath": "C:\\dev\\forex-ai-assistant\\training-artifacts\\backtests\\runs\\bt-2026-04-01T13-41-54-776Z-smoke-test\\trades_detailed.json",
+    "rejectionBreakdownPath": "C:\\dev\\forex-ai-assistant\\training-artifacts\\backtests\\runs\\bt-2026-04-01T13-41-54-776Z-smoke-test\\rejection_breakdown.json",
+    "borderlineBreakdownPath": "C:\\dev\\forex-ai-assistant\\training-artifacts\\backtests\\runs\\bt-2026-04-01T13-41-54-776Z-smoke-test\\borderline_breakdown.json",
+    "summaryIndexPath": "C:\\dev\\forex-ai-assistant\\training-artifacts\\backtests\\summaries\\bt-2026-04-01T13-41-54-776Z-smoke-test.summary.json",
+    "setupsIndexPath": "C:\\dev\\forex-ai-assistant\\training-artifacts\\backtests\\detailed\\bt-2026-04-01T13-41-54-776Z-smoke-test.setups.json",
+    "tradesIndexPath": "C:\\dev\\forex-ai-assistant\\training-artifacts\\backtests\\detailed\\bt-2026-04-01T13-41-54-776Z-smoke-test.trades.json"
+  }
+}

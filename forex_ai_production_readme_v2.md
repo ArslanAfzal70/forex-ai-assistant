@@ -631,3 +631,17 @@ The current refined v2 implementation keeps hard protections intact while reduci
 - keeping final execution strict and demo-only
 
 This is the current operating model of the repository.
+
+## 18. Offline Backtesting
+
+The project now includes a separate backtesting module inside the backend.
+
+Characteristics:
+- reuses the live 	rend_pullback_v1 strategy
+- reuses the live rules engine and risk engine
+- replays historical candles without lookahead bias
+- simulates trades without sending live MT5 orders
+- writes JSON artifacts only under 	raining-artifacts/backtests
+- does not write backtest data into PostgreSQL
+
+Reference: [docs/backtesting.md](/c:/dev/forex-ai-assistant/docs/backtesting.md)
